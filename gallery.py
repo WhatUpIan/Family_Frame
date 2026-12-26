@@ -10,7 +10,8 @@ import threading
 import time
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin
+import re
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -23,24 +24,52 @@ LIMIT = 10 * 1024 * 1024
 KEEP = 100
 
 
+class AttachmentError(ValueError):
+    """Only fixed diagnostic strings, never message contents or signed URLs."""
+
+
+def media_target(url):
+    target = httpx.URL(url)
+    host = target.raw_host.decode("ascii")
+    if target.scheme != "https" or target.userinfo or target.port not in (None, 443):
+        raise AttachmentError("unsafe media URL")
+    # The webhook signature and sender are checked before queuing. Permit
+    # provider storage endpoints, validating every redirect independently.
+    if not (host.endswith((".telnyx.com", ".telnyx.net", ".telnyxstorage.com",
+                           ".telnyxusercontent.com", ".cloudfront.net", ".storage.googleapis.com"))
+            or host == "storage.googleapis.com"
+            or re.fullmatch(r"(?:[a-z0-9.-]+[.])?s3(?:[.-][a-z0-9-]+)*[.]amazonaws[.]com", host)):
+        raise AttachmentError("unrecognized media host")
+    return target
+
+
 def fetch(url):
-    parts = urlsplit(url)
-    if parts.scheme != "https" or parts.netloc not in ("media.telnyx.com", "api.telnyx.com"):
-        raise ValueError("Unsupported Telnyx media host")
-    data = bytearray()
-    with httpx.stream("GET", url, timeout=12, follow_redirects=False) as res:
-        res.raise_for_status()
-        for chunk in res.iter_bytes(65536):
-            data.extend(chunk)
-            if len(data) > LIMIT:
-                raise ValueError("Oversize")
-    return data
+    with httpx.Client(timeout=12, follow_redirects=False, headers={"Accept-Encoding":"identity"}) as client:
+        for hop in range(4):
+            target = media_target(url)
+            with client.stream("GET", target) as res:
+                if res.status_code in (301, 302, 303, 307, 308):
+                    if not res.headers.get("location") or hop == 3:
+                        raise AttachmentError("missing or excessive media redirects")
+                    url = urljoin(str(target), res.headers["location"])
+                    continue
+                res.raise_for_status()
+                data = bytearray()
+                for chunk in res.iter_bytes(65536):
+                    if len(data) + len(chunk) > LIMIT:
+                        raise AttachmentError("image exceeds 10 MiB")
+                    data.extend(chunk)
+                return data
 
 
 def normalize(raw):
     with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as img:
         if img.width * img.height > 32000000:
-            raise ValueError("Too many pixels")
+            if img.format != "JPEG" or img.width * img.height > 52000000:
+                raise AttachmentError("image dimensions too large")
+            img.draft("RGB", (1920, 1920))
+            if img.width * img.height > 32000000:
+                raise AttachmentError("image dimensions too large")
         img.thumbnail((1920, 1920))
         img = ImageOps.exif_transpose(img).convert("RGB")
         img.thumbnail((1920, 1080))
@@ -114,9 +143,19 @@ class Gallery:
             return False
         job, url, sender, caption, attempts = row
         try:
-            jpeg = normalize(fetch(url))
+            stage = "download"
+            raw = fetch(url)
+            stage = "image conversion"
+            jpeg = normalize(raw)
         except Exception as exc:
-            LOG.warning("Attachment %d attempt %d failed (%s)", job, attempts + 1, type(exc).__name__)
+            reason = type(exc).__name__
+            if isinstance(exc, AttachmentError):
+                reason = str(exc)
+            elif isinstance(exc, httpx.HTTPStatusError):
+                reason = "HTTP %d" % exc.response.status_code
+            elif isinstance(exc, Image.UnidentifiedImageError):
+                reason = "unsupported or unreadable image, try JPEG"
+            LOG.warning("Attachment %d attempt %d failed during %s (%s)", job, attempts + 1, stage, reason)
             with closing(self.connect()) as db, db:
                 if attempts >= 4:
                     self.finish(db, job)
@@ -125,6 +164,7 @@ class Gallery:
                                (time.time() + 5 * 3**attempts, job))
         else:
             self.save(jpeg, sender, caption, job)
+            LOG.info("Attachment %d saved to gallery", job)
         return True
 
     def worker(self, stop):
