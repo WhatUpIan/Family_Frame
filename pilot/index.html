@@ -1,13 +1,24 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Family Frame · Pilot</title>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Framelee · Dashboard</title>
+<link rel="icon" href="./brand/icon-orange.svg">
+<link rel="apple-touch-icon" href="./brand/icon-orange.png">
+<link rel="stylesheet" href="./brand/base.css">
 <link rel="stylesheet" href="./style.css">
-<header><div class="brand"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="#205345"/><circle cx="27" cy="13" r="4" fill="#ffc795"/><path d="M7 28L16 14L23 24L27 20L33 28Z" fill="#cbebcb"/></svg>Family Frame</div><small>2.5</small><button hidden id="exit" class="plain">Sign out</button></header>
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="./brand/wordmark-on-dark.svg" alt="Framelee" width="708" height="140"></a>
+  <nav id="switcher" aria-label="Dashboard" hidden><button id="mine">My family</button><button id="organize">Administrator</button></nav>
+  <button id="exit" class="plain" hidden>Sign out <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5m5-13 5 5-5 5m-5-5h10"/></svg></button>
+</header>
 <main>
 <p id="error" role="alert" hidden></p>
 <section id="login" class="panel">
-<div class="intro"><small>Private family gallery</small>
+<div class="intro">
 <h1 id="greeting">Welcome home.</h1>
 <p id="welcome">Use your family password or the invitation your organizer sent. You’ll confirm the TV code after sign-in.</p>
 <form id="signin">
@@ -19,24 +30,40 @@
 <button class="plain" id="mode">Sign in with email</button>
 <button class="plain" id="forgot">Forgot password?</button>
 <p id="help" hidden>Use the recovery key you saved when you created your login. If you lost it, ask the organizer for a new invitation. Administrators can still use their Railway password.</p></div>
-<svg class="land" viewBox="0 0 420 510" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration of a cabin nestled among pine trees at sunset">
-<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ebac81"/><stop offset="1" stop-color="#ffe5b0"/></linearGradient><path id="pine" d="M0 0l-18 46h8l-15 32h12l-18 38h27v14h8v-14h27L13 78h12L10 46h8Z"/></defs>
-<rect width="420" height="510" fill="url(#sky)"/><circle cx="267" cy="155" r="77" fill="#fff1bd"/>
-<path d="M0 153l90 58 80-75 115 90 135-93v300H0" fill="#c87b5e"/>
-<path d="M0 178Q104 207 219 291L420 176V510H0" fill="#867764"/>
-<path d="M0 290Q222 260 420 325V510H0" fill="#547666"/>
-<path d="M0 359Q250 339 420 280V510H0" fill="#355d4f"/>
-<g fill="#244b41"><use href="#pine" transform="translate(369 154) scale(1.5)"/><use href="#pine" transform="translate(325 239) scale(.85)"/><use href="#pine" transform="translate(63 209)"/></g>
-<path d="M121 378v-60l53-49 50 49v60" fill="#fee2ad"/><path d="M224 318h77v60h-77" fill="#c96746"/><path d="M106 322l66-64h83l59 64h-95l-47-48-48 48Z" fill="#293f37"/><path d="M159 378v-43h30v43m54-42h16v21h-16m25-21h16v21h-16" fill="#4e4739"/>
-<path d="M0 351Q192 396 420 342V510H0" fill="#21473c"/>
-<g fill="#17372f"><use href="#pine" transform="translate(44 138) scale(2.45)"/><use href="#pine" transform="translate(95 292)"/><path d="M0 438Q220 469 420 375V510H0"/></g></svg>
+<img class="land" src="./brand/family.jpg" alt="Grandmother and grandson making pasta" width="1536" height="1024">
 </section>
 <section id="portal" hidden>
-<nav id="switcher" hidden><button id="mine">My family</button><button id="organize">Administrator</button></nav>
-<small id="role"></small><h1 id="title"></h1><p id="summary"></p>
+<div class="heading">
+  <div>
+    <h1 id="title"></h1>
+    <p id="summary"></p>
+  </div>
+  <button id="addPhotos" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Add photos</button>
+</div>
+<dialog id="sendPhoto" aria-labelledby="sendTitle">
+  <button class="plain" id="closeSend" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <h2 id="sendTitle">Add photos by text</h2>
+  <p>From an approved phone, attach a photo in Messages and send it to this frame. Add a caption if you like.</p>
+  <strong id="photoNumber"></strong>
+  <a class="pill" id="textPhoto">Open Messages</a>
+  <button class="plain" id="copyNumber">Copy number</button>
+  <p class="hint" role="status" id="copyStatus"></p>
+  <p class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
+</dialog>
 <aside id="invite" hidden><strong id="inviteTitle"></strong><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
 <aside hidden id="backup"><b>Save your new recovery key</b><p>Store it privately in your password manager. This key is shown once. Previous keys have expired.</p><code id="recovery"></code><button id="secured">I saved my key</button></aside>
-<div id="metrics"></div>
+<nav id="sections" aria-label="Household sections" hidden>
+  <button id="photosTab" aria-controls="gallery">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 19 5-5 3 3 5-6 4 4"/></svg>Photos
+  </button>
+  <button id="peopleTab" aria-controls="people">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20c0-8 14-8 14 0M16 5a3 3 0 0 1 0 6m2 3c3 1 4 3 4 6"/></svg>Senders
+  </button>
+  <button id="tvTab" aria-controls="televisions">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg>TVs &amp; slideshow
+  </button>
+</nav>
+<div id="adminStats"></div>
 <section id="guide" hidden class="panel pad"><small id="progress"></small><h2>Set up your frame</h2><div id="steps"></div></section>
 <details id="signup" class="panel pad" hidden><summary>Create an email login</summary>
 <p id="accountHelp"></p>
@@ -44,6 +71,45 @@
 <label>Choose a password · 12 characters or more<input id="password" type="password" required minlength="12" autocomplete="new-password"></label>
 <label class="check"><input type="checkbox" id="trust">Remember me on this device for 30 days</label>
 <button>Save my login</button></form></details>
+<section id="gallery" hidden>
+  <div class="overview">
+    <div class="feature panel">
+      <div id="empty" hidden>
+        <img src="./brand/ee.svg" width="75" height="42" alt="">
+        <h2>Your first photo goes here</h2>
+        <p>Choose Add photos to send a picture from an approved phone.</p>
+      </div>
+      <figure id="preview" tabindex="-1" aria-label="Selected photo" hidden>
+        <div class="stage"><img id="surroundPhoto" alt=""><img id="featured" alt=""></div>
+        <figcaption>
+          <div aria-live="polite" aria-atomic="true">
+            <strong id="sender"></strong>
+            <p id="photoCaption"></p>
+          </div>
+          <div class="controls">
+            <button id="removePhoto" class="plain" aria-label="Remove selected photo" title="Remove photo">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+            </button>
+            <button id="previousPhoto" class="round" aria-label="Previous photo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+            <button id="nextPhoto" class="round" aria-label="Next photo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+          </div>
+        </figcaption>
+      </figure>
+    </div>
+    <section id="frameInfo" class="panel pad">
+      <h2>Your frame</h2>
+      <p id="frameStatus"></p>
+      <div id="metrics"></div>
+      <button class="outline" id="frameSettings"><span id="manageTVs">Manage TVs</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+    </section>
+  </div>
+  <div class="recent"><h2>Recent photos</h2>
+    <button id="refresh" class="plain"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>Refresh</button>
+  </div>
+  <details id="bin" hidden><summary id="binTitle">Removed photos</summary><div id="deleted"></div></details>
+  <div id="photos"></div>
+</section>
+<section id="televisions" hidden>
 <section id="connect" class="panel pad" hidden>
 <small>Roku activation</small><h2 id="pairHeading"></h2>
 <p>Only approve a code you can see on your own TV. Anyone near it can see your photos.</p>
@@ -52,7 +118,15 @@
 <label>TV name<input id="deviceName" value="Living room" required maxlength="40"></label>
 <button>Connect TV</button></form>
 <p id="pairStatus" role="status"></p></section>
-<div class="grid">
+<div id="tv" class="panel pad"><h2>Connected TVs</h2>
+<div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
+<a href="./tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
+<p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
+<section id="stylePanel" class="panel pad" hidden><small>Paired TVs</small><h2>Slideshow settings</h2>
+<form id="preferences"><div id="selects"></div><button>Apply to paired TVs</button></form>
+<p class="hint" id="saved" role="status">Changes apply on the next refresh. Older packages keep their remote settings.</p></section>
+</section>
+<div class="grid" id="people">
 <div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div></div>
 <div class="panel pad"><form id="add">
 <h2 id="action"></h2><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
@@ -65,29 +139,22 @@
 <p class="hint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
 <label>Send invitation via<select id="delivery"><option value="messages">My Messages app</option><option id="autoText" value="telnyx">Telnyx SMS</option></select></label>
 <p class="hint" id="smsNote"></p>
-<label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Family Frame invitation by text.</label>
+<label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Framelee invitation by text.</label>
 </fieldset>
 <button class="plain" id="cancelInvite" type="button" hidden>Cancel</button>
 <button id="submit"></button></form><p class="hint" id="note"></p>
 <section id="full" hidden><small>Enrollment complete</small><h2>First photo check</h2>
 <p id="ready"></p><p>Ask each household to send one photo from an approved phone to its own number. Check the photo in the household gallery, then on a spare Roku.</p>
 <p class="hint">A downloaded TV package doesn’t confirm installation. Resetting household access also disconnects its TV.</p></section>
-<div id="tv" hidden><h2>Connected TVs</h2>
-<div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
-<a href="./tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
-<p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
 </div></div>
 <details id="inventory" class="panel pad" hidden><summary id="poolTitle">Spare numbers</summary>
 <button type="button" id="testTelnyx">Test Telnyx connection</button>
 <p id="telnyxResult" role="status" aria-live="polite"></p>
-<p>Reserve only unused US MMS numbers you own and have connected to the Family Frame Telnyx profile. Enrollment assigns one per family. Removing a spare here leaves it in Telnyx.</p>
+<p>Reserve only unused US MMS numbers you own and have connected to your Telnyx messaging profile. Enrollment assigns one per family. Removing a spare here leaves it in Telnyx.</p>
 <form id="reserve"><label>Spare Telnyx number<input type="tel" id="spare" required placeholder="+1 202 555 0100"></label><button>Reserve number</button></form>
 <div id="pool"></div><p id="provider" class="hint"></p></details>
-<section id="stylePanel" class="panel pad" hidden><small>Paired TVs</small><h2>Slideshow settings</h2>
-<form id="preferences"><div id="selects"></div><button>Apply to paired TVs</button></form>
-<p class="hint" id="saved" role="status">Changes apply on the next refresh. Older packages keep their remote settings.</p></section>
-<details id="bin" hidden><summary id="binTitle">Removed photos</summary><div id="deleted"></div></details>
-<section id="gallery" hidden><div class="row"><h2>Photos</h2><button id="refresh" class="plain">Refresh</button></div><div id="photos"></div></section>
 </section>
-</main><script src="./ui.js"></script>
+</main>
+<script src="./ui.js"></script>
+</body>
 </html>

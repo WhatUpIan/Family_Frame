@@ -1,6 +1,15 @@
-# Family Frame 2.5
+# Framelee
 
-This build extends the original Railway service. Use the repository root Dockerfile, existing volume and existing variables. The public status page stays at /, and the management portal is at /manage/ on the same HTTPS domain. Existing 2.3 and 2.4 TVs remain paired. The registry gets additional tables in place. No original photos are moved or pruned.
+Framelee is the web redesign of Family Frame 2.5. Use the existing Railway service, repository root Dockerfile, mounted volume, domain and variables. The redesign introduces no schema changes, credential rotation or photo migration. Existing Roku installations keep the Family Frame name and their pairings. The SMS invitation template and Telnyx configuration are unchanged.
+
+## Website and dashboard
+
+- Browsers requesting HTML at `/` see the public website when the portal is enabled. The default JSON status response and `/health` remain available for monitoring.
+- At `/manage/`, select **My family** if signed in as an administrator. **Photos** shows the latest photo, archive, removed photos and paired TV names. The dashboard reports pairing status. The Roku controls the current slide locally.
+- **Add photos** opens the household’s number and a link to compose a message. Attach photos on an approved phone, send them and select **Refresh**. **Senders** manages approvals. **TVs & slideshow** handles pairing and settings.
+- The website uses locally hosted illustration photos generated for Framelee. Only `pilot/brand/` is served as a static directory. Keep private files and household media out of that directory. DM Sans is distributed under the [SIL Open Font License](pilot/brand/DM-Sans-LICENSE.txt).
+
+Run `python -m unittest -v` in the root and again in `pilot/`. The root suite includes web route and restart tests with temporary households, saved sessions, a pending invitation, a TV credential and archived photos.
 
 ## Text invitations
 

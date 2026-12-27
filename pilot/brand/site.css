@@ -1,0 +1,43 @@
+.wrap { width: min(90%, 84rem); margin-inline: auto }
+header,footer,nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+header { padding-block: 1.8rem }
+header nav { gap: clamp(1.5rem, 3vw, 3rem) }
+nav a,footer a { color: inherit; font-weight: 650; text-decoration: none }
+nav a:hover,footer a:hover { text-decoration: underline }
+.ink { color: var(--fr-background); background: var(--fr-text) }
+.ink:hover { background: var(--fr-surface); color: var(--fr-text); box-shadow: inset 0 0 0 2px }
+.hero {
+  display: grid; grid-template-columns: 43fr 57fr; gap: 3%; align-items: center;
+  padding-block: clamp(2rem, 4vw, 4rem) clamp(4rem, 8vw, 7rem);
+}
+h1 { font-size: clamp(3.3rem, 6.1vw, 5.7rem); font-weight: 850; letter-spacing: -.075em; line-height: .99 }
+h1 span { position: relative; display: inline-block }
+h1 svg { position: absolute; width: 101%; left: 0; top: 97%; fill: var(--fr-action) }
+.hero p { color: inherit; max-width: 19em; margin: 2.3rem 0 1.8rem; font-size: clamp(1.25rem, 1.8vw, 1.65rem); letter-spacing: -.035em; line-height: 1.35 }
+.fr-action { font-size: 1.1rem; padding: 1em 1.5em }
+.photo { width: 100%; display: block; height: auto; object-fit: cover; border-radius: clamp(1.2rem, 2.1vw, 2rem) }
+.hero img { aspect-ratio: 1.33 }
+.stories { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 4vw, 4rem) }
+.stories img { aspect-ratio: 1.86; object-position: center 38% }
+h2 { font-size: clamp(2.3rem, 3.8vw, 3.6rem); letter-spacing: -.06em; margin: 1.4rem 0 .7rem }
+.stories p,li { font-size: 1.15rem; max-width: 46ch; color: var(--fr-secondary) }
+#how { margin: 6vw auto; padding: 4vw 0; border-top: 1px solid #10101033 }
+#how ol { display: grid; grid-template-columns: repeat(3,1fr); gap: 4%; padding: 0; list-style: none; margin: 2.5rem 0 }
+li { counter-increment: steps }
+li::before { content: counter(steps); font-weight: 800; color: var(--fr-on-action); background: var(--fr-action); display: grid; place-items: center; width: 2.5em; height: 2.5em; border-radius: 50% }
+h3 { font-size: 1.55rem; margin: 1rem 0 .6rem; color: var(--fr-text) }
+#how p { margin-top: 1rem }
+footer { border-top: 1px solid #10101033; padding: 1.6rem 0 }
+@media (max-width: 54rem) {
+  .wrap { max-width: 40rem }
+  header { padding-block: 1.2rem; flex-wrap: wrap; gap: min(1rem, 3vw) }
+  .ink { white-space: nowrap; padding-inline: min(1.35em, 5vw) }
+  .fr-action { padding-inline: min(1.5em, 4vw); gap: min(.6em, 2vw) }
+  nav { display: none }
+  .hero,.stories,#how ol { grid-template-columns: 100%; gap: 2rem }
+  .hero { padding-bottom: 2rem }
+  h1 { font-size: clamp(min(2.85rem, 18vw), 13vw, 5.4rem) }
+  .hero p { margin: 1.8rem 0 1.3rem }
+  .hero img { aspect-ratio: 1.5 }
+  #how { margin: 3rem auto }
+}

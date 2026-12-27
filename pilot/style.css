@@ -1,47 +1,183 @@
-*{box-sizing:border-box}body{margin:0;background:#f7f5ed;color:#163b32;font:16px/1.55 system-ui,sans-serif}header,main{width:min(92%,1040px);margin:auto}header,.brand,.row{display:flex;align-items:center;gap:14px}header{padding:26px 0;border-bottom:1px solid #dddcd0}.brand{font:bold 25px Georgia;letter-spacing:-1px}small{text-transform:uppercase;letter-spacing:2px;color:#42705b;font:700 11px system-ui}header small{background:#e0eadc;padding:6px 12px;border-radius:40px}#exit{margin-left:auto}main{padding:5vh 0 80px}h1,h2{font:normal clamp(36px,4.5vw,58px)/1.06 Georgia,serif;letter-spacing:-.045em;margin:15px 0}h2{font-size:29px;margin:0 0 12px}p{color:#53665d}#login{display:grid;grid-template-columns:1.22fr 1fr;margin:3vh auto;max-width:935px;align-items:center}.intro{padding:clamp(24px,5vw,68px)}.panel{background:#fffefa;border:1px solid #e2e0d5;border-radius:22px;overflow:hidden}.land{width:100%;height:100%}button,input{border-radius:10px;font:inherit;padding:12px 16px}label{font-size:14px;font-weight:600;display:block;margin:16px 0}input{width:100%;display:block;background:white;border:1px solid #b7c5bc;margin-top:6px;font-weight:400;font-size:16px;color:inherit}button{color:white;background:#205345;border:0;font-size:15px;font-weight:600;cursor:pointer}button:hover{background:#316e5f}button.plain{background:transparent;color:#205345;padding:9px}button.plain:hover{text-decoration:underline}button:disabled{opacity:.55}form button{width:100%}.hint{font-size:14px}#signin{margin-top:32px}.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;margin:30px 0}.pad{padding:28px}aside,#error{background:#e0eadc;padding:20px;border-radius:16px}#error{background:#ffdfd1;color:#832e17}code{display:block;margin:10px 0;overflow-wrap:anywhere}.row{justify-content:space-between;border-top:1px solid #e5e4dc;padding:16px 0;overflow-wrap:anywhere}.row span{display:block;color:#53665d;font-size:14px}#tv{padding-top:20px;border-top:1px solid #ddd}#photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}article{padding:0 0 14px;overflow-wrap:anywhere}article img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#163b32}article b,article p{display:block;margin:8px 15px}article button{margin-left:6px}[hidden]{display:none!important}@media(max-width:720px){#login,.grid{grid-template-columns:1fr}.land{height:185px;grid-row:1}.brand{font-size:20px;gap:7px}header{gap:6px;padding:15px 0}header small{font-size:9px;letter-spacing:1px}main{padding-top:20px}.pad{padding:19px}#login{margin:0}.row{gap:5px}}
+/* Shared portal layout */
+:root {
+  --line: #fff8ee25;
+  --quiet: #fff8ee0d;
+  --radius: 1.35rem;
+  --gap: clamp(1rem, 2vw, 1.75rem);
+}
+header,main { width: min(91%, 76rem); margin: auto }
+header,.heading,nav,.recent,.controls,figcaption,.row {
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+}
+header { padding-block: 1.35rem; border-bottom: 1px solid var(--line) }
+#exit { margin-left: auto; padding-inline: .2em; color: var(--fr-text) }
+main { padding: clamp(1.5rem, 3vw, 2.6rem) 0 5rem }
+h1 { font-size: clamp(2.45rem, 4.2vw, 3.75rem); letter-spacing: -.06em; font-weight: 800 }
+h2 { font-size: clamp(1.4rem, 2.3vw, 1.85rem); margin-bottom: .75rem }
+small { display: block; margin-bottom: .5rem; color: var(--fr-link); font-weight: 700; font-size: .95rem }
+.panel,aside,#error,dialog { background: var(--fr-surface); border-radius: var(--radius); min-width: 0 }
+.pad,aside,#error,dialog { padding: clamp(1.25rem, 2.35vw, 2rem) }
+button.plain { background: transparent; color: var(--fr-link); padding: .5em; font-size: .95rem }
+button.plain:hover { text-decoration: underline; text-underline-offset: .2em }
+.outline,.round { background: transparent; color: var(--fr-text); border: 1px solid var(--fr-border) }
+.outline:hover,.round:hover { background: var(--quiet) }
+.hint { font-size: .92rem; margin-top: .65rem }
+#error { color: var(--fr-error); border: 1px solid; margin: 0 0 1.5rem }
+#switcher { background: var(--fr-surface); border-radius: 2rem; padding: .25rem; gap: .15rem; margin-left: 1rem }
+#switcher button { font-size: .92rem; padding: .6em 1.2em; min-height: 2.5rem; background: transparent; color: var(--fr-secondary) }
+#switcher [aria-pressed="true"] { background: var(--fr-text); color: var(--fr-background) }
+.heading,.recent,figcaption,.row { justify-content: space-between }
+.heading { margin-bottom: 1.6rem }
+#summary { margin-top: .5rem; font-size: 1.075rem }
+#addPhotos { padding: .95em 1.45em; font-size: 1.05rem }
+#sections { gap: clamp(.5rem, 2.8vw, 2.5rem); border-bottom: 1px solid var(--line); margin-bottom: var(--gap) }
+#sections button {
+  background: none; color: var(--fr-secondary); border-radius: 0; padding: .85rem 0;
+  border-bottom: 3px solid transparent; gap: .45em;
+}
+#sections button[aria-pressed="true"] { border-color: var(--fr-action); color: var(--fr-text) }
+#sections button[aria-pressed="true"] .icon { color: var(--fr-action) }
+#sections button:hover { color: var(--fr-text) }
 
-#switcher{display:flex;gap:4px;background:#e7ebe0;padding:5px;border-radius:15px;width:max-content;margin-bottom:28px}
-#metrics,#pairForm,#selects{display:grid;gap:14px;align-items:end}
-#metrics{grid-template-columns:repeat(4,1fr);margin:26px 0;background:#163f35;color:#fffaf0;border-radius:20px;padding:24px}
-#metrics strong{display:block;font:normal 30px Georgia}
-#metrics span{color:#c8e9d5;font-size:14px}
-#connect{background:#f4e5d1;border-color:#ebd8bd}
-#connect h2,#stylePanel h2{margin-top:6px}
-#pairForm{grid-template-columns:1fr 1fr auto}
-#pairForm label{margin:0}
-#digits{letter-spacing:3px}
-#pairStatus:empty{margin:0}
-#devices,#tv h2{margin-top:15px}
-#zip{display:block;width:fit-content;background:#205345;color:white;text-decoration:none;padding:12px 16px;border-radius:10px;font-weight:600;font-size:15px}
-#selects{grid-template-columns:repeat(5,1fr)}
-select{display:block;width:100%;font:400 16px system-ui;color:inherit;border:1px solid #b7c5bc;background:white;padding:12px 6px;border-radius:10px;margin-top:6px}
-#preferences button{width:auto}
-#bin,#gallery{margin-top:28px}
-summary{cursor:pointer;font-weight:600}
-.row>div{min-width:0}
-#list button{flex-shrink:0;max-width:106px}
-@media(max-width:850px){#selects,#metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#pairForm{grid-template-columns:1fr}#metrics strong{font-size:23px}#selects label{margin:4px 0}#preferences button{margin-top:16px;width:100%}}
-.check{display:flex;align-items:center;gap:9px;font-weight:400}
-.check input{width:18px;height:18px;margin:0;accent-color:#205345}
-#mode,#forgot{margin-top:12px;font-size:14px}
-#guide,#signup,#inventory,#backup{margin:20px 0}
-#signup,#inventory{padding:20px 26px}
-#signup form,#inventory form{max-width:480px}
-#steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
-#steps>div{border-radius:14px;padding:16px;font-size:15px}
-#steps p{font-size:14px;margin:8px 0}
-#steps button{padding:6px 0}
-.done{background:#dfeddf}.todo{background:#f6f3ea}
-#recovery{padding:12px;background:white;border-radius:10px;font-size:16px}
-#steps>div,#add,#assignment,#source{min-width:0}
-@media(max-width:850px){#steps{grid-template-columns:1fr 1fr}}
-@media(max-width:480px){#steps{grid-template-columns:1fr}#steps>div{padding:11px 15px}#mode,#forgot{padding:6px}}
-#contact{margin:22px 0 12px;padding:14px 0 0;border:0;border-top:1px solid #d3dbd1;min-width:0}
-#contact legend{padding:0 10px 0 0;font:bold 20px Georgia}
-#contact label:first-of-type{margin-top:4px}
-#messages{display:inline-block;background:#205345;color:white;padding:12px 16px;border-radius:10px;text-decoration:none;font-size:15px;font-weight:600;margin:4px 0}
-#invite code{background:#fffefa;padding:15px;border-radius:10px;overflow-wrap:anywhere}
-#list .inviteState{font-weight:600;margin-top:8px}
-#list .row>div button{max-width:none;padding:6px 0;text-decoration:underline}
-#reloadHomes{float:right;font-size:13px}
-@media(max-width:500px){#reloadHomes{float:none;padding-left:0}#list .row{flex-wrap:wrap}#list .row>button{max-width:none;padding-left:0}}
+/* Sign-in, activation and recovery */
+#login {
+  display: grid; grid-template-columns: 1.1fr 1fr; margin: 4vh auto; max-width: 64rem;
+}
+.intro { padding: clamp(1.5rem, 4vw, 4rem) }
+.intro p { margin-top: 1rem }
+.land { width: 100%; height: 100%; object-fit: cover; border-radius: 0 var(--radius) var(--radius) 0 }
+#signin { margin: 1.8rem 0 .6rem }
+#mode,#forgot { padding-inline: 0; margin-right: 1rem }
+label { display: block; font-weight: 600; margin: 1.1rem 0; font-size: .95rem; min-width: 0 }
+input,select {
+  display: block; width: 100%; min-width: 0; border-radius: .8rem; border: 1px solid var(--fr-border);
+  color: inherit; background: var(--fr-background); margin-top: .4rem;
+  padding: .8rem; font: 400 1rem/1.4 "DM Sans",system-ui,sans-serif;
+}
+input::placeholder { color: var(--fr-secondary); opacity: .9 }
+.check { display: flex; gap: .6rem; align-items: center; font-weight: 400 }
+.check input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--fr-action); flex: none }
+form button { width: 100% }
+#signin button { padding: 1em }
+#backup,#invite { margin-bottom: var(--gap); border: 1px solid var(--fr-link) }
+code { display: block; margin: 1rem 0; background: var(--fr-background); border-radius: .75rem; padding: 1rem; overflow-wrap: anywhere }
+#messages,#zip { display: inline-block; font-weight: 700; padding: .8rem 0; margin-right: 1rem }
+
+/* Current photo, frame details and full household archive */
+.overview,.grid { display: grid; gap: var(--gap) }
+.overview { grid-template-columns: 2fr 1fr }
+.feature { display: grid; align-items: center; background: #1b1a19 }
+figure { margin: 0; min-width: 0; border-radius: var(--radius) }
+.stage { aspect-ratio: 1.8; width: 100%; background: #090909; border-radius: var(--radius) var(--radius) 0 0; overflow: hidden; position: relative }
+.stage img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain }
+#surroundPhoto { object-fit: cover; filter: blur(24px) brightness(.65); transform: scale(1.2) }
+figcaption { padding: .95rem 1.45rem }
+figcaption > div:first-child { flex: 1 1 12rem }
+#photoCaption { font-size: .96rem; margin-top: .15rem; white-space: pre-line }
+.controls { gap: .5rem }
+.round,#removePhoto { padding: 0; width: 2.75rem; height: 2.75rem; color: var(--fr-text) }
+#removePhoto { color: var(--fr-secondary) }
+#removePhoto:hover { color: var(--fr-error) }
+#empty { padding: 3rem 1.75rem; text-align: center; max-width: 26rem; margin: auto }
+#empty h2 { margin-top: 1.5rem }
+#frameInfo { display: flex; flex-direction: column; justify-content: center; gap: 1rem }
+#frameInfo h2,.recent h2 { margin: 0 }
+#frameStatus { display: flex; align-items: baseline; gap: .6em }
+#frameStatus::before { content: ""; width: .62rem; height: .62rem; flex: none; border-radius: 50%; background: var(--fr-border) }
+#frameStatus.paired::before { background: var(--fr-success) }
+#metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem .8rem; padding: 1.5rem 0; border-top: 1px solid var(--line) }
+#metrics strong { display: block; font-size: clamp(1.35rem, 2.1vw, 1.95rem); letter-spacing: -.05em; line-height: 1.25 }
+#metrics span { color: var(--fr-secondary); font-size: .94rem }
+#adminStats #metrics { background: var(--fr-surface); grid-template-columns: repeat(4,1fr); padding: var(--gap); border: 0; border-radius: var(--radius); margin-bottom: var(--gap) }
+.recent { margin: 2rem 0 1rem }
+#refresh { color: var(--fr-text) }
+#photos { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 1rem }
+.thumbnail {
+  padding: 0; background: var(--fr-surface); width: 100%; aspect-ratio: 1.3;
+  border-radius: .9rem; overflow: hidden; color: var(--fr-secondary); font-size: .85rem;
+}
+.thumbnail[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--fr-background), 0 0 0 5px var(--fr-action) }
+.thumbnail:focus-visible { outline-color: var(--fr-text); outline-offset: 6px }
+.thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover }
+.thumbnail img:not([src],.unavailable) { visibility: hidden }
+#bin { margin: -.75rem 0 1rem }
+#bin summary { width: fit-content; padding: .6rem 0; font-size: .95rem; color: var(--fr-secondary) }
+dialog { color: inherit; width: min(92%, 28rem); border: 1px solid var(--line); margin: auto }
+dialog::backdrop { background: #000b }
+#closeSend { float: right; margin: -.6rem -.5rem .25rem .5rem; color: var(--fr-text) }
+#photoNumber { display: block; margin: 1rem 0; font-size: 1.65rem; letter-spacing: -.03em; user-select: all }
+
+/* Household and administrator tools */
+.grid { grid-template-columns: 1.15fr 1fr; align-items: start }
+#guide,#signup,#televisions .panel { margin-bottom: var(--gap) }
+#inventory { margin-top: var(--gap) }
+#signup form,#inventory form { max-width: 30rem }
+summary { cursor: pointer; font-weight: 700; font-size: 1.1rem }
+details[open] summary { margin-bottom: 1rem }
+.row { padding: .9rem 0; border-top: 1px solid var(--line); gap: .6rem }
+.row > div { min-width: 0; flex: 1 1 12rem }
+.row span { display: block; font-size: .92rem; color: var(--fr-secondary) }
+.row > button.plain { padding-inline: 0 }
+#list .inviteState { font-weight: 700; margin-top: .5rem }
+#list .row > div button { padding-inline: 0; text-decoration: underline }
+#reloadHomes { float: right; margin-top: -.45rem }
+#contact { border: 0; border-top: 1px solid var(--line); padding: 0; min-width: 0; margin: 1.6rem 0 1rem }
+#contact legend { padding: 0 .75rem 0 0; font-size: 1.25rem; font-weight: 700 }
+#telnyxResult,#pairStatus,#saved { margin-top: .8rem }
+#telnyxResult:empty,#pairStatus:empty,#issued:empty { display: none }
+#steps,#pairForm,#selects { display: grid; gap: 1rem }
+#steps { grid-template-columns: repeat(4,1fr); margin-top: 1.1rem }
+#steps > div { border-radius: .9rem; padding: 1rem; background: var(--quiet) }
+#steps .done { color: var(--fr-success) }
+#steps button { padding-inline: 0 }
+#steps p { font-size: .9rem; margin-top: .4rem }
+#pairForm { grid-template-columns: 1fr 1fr auto; align-items: end; margin-top: 1rem }
+#pairForm label { margin: 0 }
+#digits { letter-spacing: .18rem }
+#selects { grid-template-columns: repeat(5,minmax(0,1fr)) }
+#preferences button { width: auto }
+
+@media (max-width: 64rem) {
+  .overview { grid-template-columns: 1.8fr 1fr }
+  #photos { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #steps,#selects { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #selects label { margin: 0 }
+  #preferences button { margin-top: 1.25rem }
+  #frameInfo { padding: 1.2rem; gap: .8rem }
+  #metrics { padding: 1rem 0; gap: 1rem .6rem }
+}
+@media (max-width: 50rem) {
+  #login,.grid,.overview,#pairForm { grid-template-columns: 100% }
+  #login { margin: 0 auto; max-width: 32rem }
+  .land { display: none }
+  header { padding-block: 1rem; gap: .75rem }
+  #switcher { order: 3; margin-left: 0 }
+  #frameInfo { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .35rem .75rem }
+  #frameStatus { grid-column: 1 }
+  #frameSettings { grid-area: 1 / 2 / 3 / 3; font-size: .92rem }
+  #metrics { grid-column: 1 / -1; margin-top: .75rem; padding: 1rem 0 0; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #adminStats #metrics { margin-top: 0 }
+  #reloadHomes { float: none; padding-left: 0 }
+}
+@media (max-width: 36rem) {
+  :root { --radius: 1rem }
+  h1 { font-size: min(2.45rem, 14vw) }
+  .intro,.pad { padding: min(1.25rem, 6vw) }
+  #switcher { width: 100%; gap: 0 }
+  #switcher button { flex: 1; padding-inline: .4em }
+  #summary { font-size: .98rem }
+  .heading { margin-bottom: .75rem }
+  #sections { justify-content: space-between; gap: .3rem }
+  #sections button { font-size: .9rem }
+  #sections .icon { display: none }
+  #addPhotos { padding: .8em 1.15em; font-size: 1rem }
+  #frameInfo { display: flex; align-items: stretch; gap: .5rem }
+  #metrics,#adminStats #metrics { grid-template-columns: repeat(2,minmax(0,1fr)); padding-bottom: .75rem }
+  #photos { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem }
+  .thumbnail { aspect-ratio: 1; border-radius: .65rem }
+  figcaption { gap: .4rem; padding: .8rem 1rem }
+  .controls { margin-left: auto; gap: min(.5rem, 2vw) }
+  .round,#removePhoto { min-height: 44px; width: min(2.75rem, 19vw); aspect-ratio: 1 }
+  #steps,#selects { grid-template-columns: 100% }
+  .recent { margin: 1.25rem 0 .75rem }
+}

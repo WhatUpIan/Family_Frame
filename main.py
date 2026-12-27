@@ -7,7 +7,8 @@ import secrets
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from fastapi import FastAPI, Depends, HTTPException, Response
+from fastapi import FastAPI, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from gallery import create_app
 from pilot import slides
@@ -54,7 +55,15 @@ def build():
     auth = HTTPBasic()
 
     @app.get("/")
-    def home():
+    def home(request: Request, response: Response):
+        # Keep the 2.5 JSON probe for clients that don't explicitly request HTML.
+        response.headers["Vary"] = "Accept"
+        if hasattr(app.state, "portal") and "text/html" in request.headers.get("accept", "").lower():
+            return FileResponse(Path(__file__).parent / "pilot" / "home.html", headers={
+                "Vary": "Accept",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+            })
         return {"status": "Family Frame is online."}
 
     @app.get("/roku")

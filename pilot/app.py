@@ -15,6 +15,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -155,6 +156,8 @@ def build(original=None, storage=None, password=None):
     @app.get("/style.css")
     def style():
         return FileResponse(HERE / "style.css")
+
+    app.mount("/brand", StaticFiles(directory=HERE / "brand"), name="brand")
 
     @app.get("/health")
     def health():

@@ -63,7 +63,7 @@ function invite(data) {
   $('messages').removeAttribute('href');
   $('inviteTitle').textContent=data.number?'Family photo number · '+data.number:'New family invitation';
   $('instructions').textContent='Share the invitation privately. It stops working once they create an email login.';
-  inviteText=data.message || 'Join Family Frame at '+location.origin+location.pathname+' and enter this private invitation in the family password field: '+data.code;
+  inviteText=data.message || 'Join Framelee at '+location.origin+location.pathname+' and enter this private invitation in the family password field: '+data.code;
   if(data.message){
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     $('messages').href='sms:'+data.cell+(ios?'&':'?')+'body='+encodeURIComponent(data.message);
@@ -77,39 +77,114 @@ function invite(data) {
   $('invite').hidden=false;
   window.scrollTo(0,0);
 }
-function clearPhotos(){
-  $('photos').querySelectorAll('img').forEach(img=>URL.revokeObjectURL(img.src));
-  $('photos').replaceChildren();
-}
-async function photos(){
-  const {photos}=await api(operator?'/archive':'/feed');
-  clearPhotos();
-  if(!photos.length) $('photos').textContent='No pictures yet. An approved sender can text a photo to the number above.';
-  for(const pic of photos){
-    const area=node('article',null,'panel');
-    const img=node('img');
-    img.alt=pic.caption || 'Photo from '+pic.sender;
-    area.append(img,node('b',pic.sender),node('p',pic.caption));
-    if(!admin) area.append(button('Remove', async()=>{
-      if(confirm('Move this photo to Removed photos? You can restore it later.')){
-        await api('/image/'+pic.id,'DELETE');
-        await refresh();
-      }
-    }));
-    $('photos').append(area);
-    observer.observe(img);
-    img.dataset.id=pic.id;
+let section=scanned?'televisions':'gallery';
+const tabs={gallery:'photosTab',people:'peopleTab',televisions:'tvTab'};
+function showSection(next){
+  section=next;
+  for(const [id,tab] of Object.entries(tabs)){
+    $(id).hidden=admin ? id!=='people' : id!==section;
+    $(tab).setAttribute('aria-pressed',id===section);
   }
 }
-const observer=new IntersectionObserver(entries=>entries.forEach(async entry=>{
-  if(!entry.isIntersecting) return;
-  const img=entry.target;
+for(const [id,tab] of Object.entries(tabs)) $(tab).onclick=()=>showSection(id);
+$('frameSettings').onclick=()=>{
+  showSection('televisions');
+  $('tvTab').focus();
+};
+$('addPhotos').onclick=()=>{
+  $('copyStatus').textContent='';
+  $('sendPhoto').showModal();
+};
+$('closeSend').onclick=()=>$('sendPhoto').close();
+$('copyNumber').onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText($('photoNumber').textContent);
+    $('copyStatus').textContent='Number copied.';
+  } catch {
+    $('copyStatus').textContent='Select the number above to copy it manually.';
+  }
+};
+
+let pictures=[], selected=0;
+const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries) if(entry.isIntersecting) loadPicture(entry.target);
+},{rootMargin:'320px 0px'});
+function clearPhotos(){
+  observer.disconnect();
+  $('featured').removeAttribute('src');
+  $('surroundPhoto').removeAttribute('src');
+  for(const {img} of pictures) if(img.src) URL.revokeObjectURL(img.src);
+  pictures=[];
+  $('photos').replaceChildren();
+  $('preview').hidden=true;
+}
+// The preview and thumbnail share a single authenticated download and object URL.
+async function loadPicture(img){
   observer.unobserve(img);
+  if(img.src || img.dataset.loading || !img.isConnected)return;
+  img.dataset.loading='true';
   try {
     const blob=await api((operator?'/archive/':'/image/')+img.dataset.id,'GET',undefined,true);
     if(img.isConnected) img.src=URL.createObjectURL(blob);
-  }catch{img.alt='Photo unavailable. Refresh to try again.'}
-}));
+  }catch{
+    img.classList.add('unavailable');
+    img.alt='Photo unavailable. Refresh to try again.';
+  }finally{
+    delete img.dataset.loading;
+    if(pictures[selected]?.img===img) displayImage(img);
+  }
+}
+function displayImage(img){
+  $('featured').alt=img.alt;
+  for(const preview of [$('featured'),$('surroundPhoto')]){
+    if(img.src) preview.src=img.src;
+    else preview.removeAttribute('src');
+  }
+}
+function selectPhoto(index){
+  pictures[selected]?.thumb.setAttribute('aria-pressed','false');
+  selected=(index+pictures.length)%pictures.length;
+  const {img,thumb,pic}=pictures[selected];
+  thumb.setAttribute('aria-pressed','true');
+  $('sender').textContent=(selected===0?'Latest photo':'Photo '+(selected+1))+' · '+pic.sender;
+  $('photoCaption').textContent=pic.caption;
+  displayImage(img);
+  loadPicture(img);
+}
+$('previousPhoto').onclick=()=>selectPhoto(selected-1);
+$('nextPhoto').onclick=()=>selectPhoto(selected+1);
+$('removePhoto').onclick=action(async()=>{
+  if(confirm('Move this photo to Removed photos? You can restore it later.')){
+    await api('/image/'+pictures[selected].pic.id,'DELETE');
+    await refresh();
+  }
+});
+async function photos(){
+  const {photos}=await api(operator?'/archive':'/feed');
+  clearPhotos();
+  if(admin)return;
+  $('empty').hidden=photos.length>0;
+  $('preview').hidden=!photos.length;
+  $('previousPhoto').hidden=$('nextPhoto').hidden=photos.length<2;
+  for(const [i,pic] of photos.entries()){
+    const thumb=node('button',null,'thumbnail');
+    const img=node('img');
+    img.alt=pic.caption || 'Photo from '+pic.sender;
+    img.dataset.id=pic.id;
+    thumb.setAttribute('aria-label','View photo '+(i+1)+' from '+pic.sender+(pic.caption?' · '+pic.caption:''));
+    thumb.setAttribute('aria-pressed','false');
+    thumb.onclick=()=>{
+      selectPhoto(i);
+      $('preview').focus({preventScroll:true});
+      $('preview').scrollIntoView({block:'nearest'});
+    };
+    thumb.append(img);
+    pictures.push({pic,img,thumb});
+    $('photos').append(thumb);
+    observer.observe(img);
+  }
+  if(photos.length)selectPhoto(0);
+}
 async function refresh(){
   let a=await api(mine?'/account?mine=true':'/account');
   if(a.role==='admin' && a.original) {
@@ -132,12 +207,17 @@ async function refresh(){
   }else clearInvite();
   setupFlow(a);
   $('switcher').hidden=!operator;
-  $('mine').className=admin?'plain':'';
-  $('organize').className=admin?'':'plain';
+  $('mine').setAttribute('aria-pressed',!admin);
+  $('organize').setAttribute('aria-pressed',admin);
+  $('sections').hidden=$('addPhotos').hidden=admin;
+  showSection(section);
   $('connect').hidden=$('stylePanel').hidden=admin;
-  $('pairHeading').textContent='Connect a TV to '+a.name;
+  $('pairHeading').textContent=admin?'':'Connect a TV to '+a.name;
   const summary=admin?a.homes:[a];
   const total=k=>summary.reduce((v,h)=>v+(h[k]||0),0);
+  $('adminStats').hidden=!admin;
+  if(admin) $('adminStats').append($('metrics'));
+  else $('frameSettings').before($('metrics'));
   $('metrics').replaceChildren();
   for(const [amount,label] of [[total('photos'),'Photos'],[(total('size')/1048576).toFixed(1)+' MB','Gallery size'],[admin?total('paired'):a.devices.length,'Paired TVs'],[total('queued'),'Pending items']]){
     const box=node('div');
@@ -147,7 +227,6 @@ async function refresh(){
   if(!admin) await household(a);
   $('login').hidden=true;
   $('portal').hidden=$('exit').hidden=false;
-  $('role').textContent=admin?'Administrator':'Family dashboard';
   $('title').textContent=admin?'Family overview':a.name;
   $('summary').textContent=admin?a.homes.length+' of '+a.limit+' households enrolled':'Text photos to '+a.number;
   $('listtitle').textContent=admin?'Households':'Approved senders';
@@ -161,14 +240,13 @@ async function refresh(){
   $('note').hidden=$('add').hidden;
   if(admin) $('ready').textContent=a.homes.filter(h=>h.approved && (h.issued||h.paired)).length+' of '+a.homes.length+' households have a sender and TV access.';
   $('tv').hidden=admin;
-  $('gallery').hidden=admin;
   if(admin) clearPhotos();
   if(admin){ changeSource(); deliveryMode(); }
   $('list').replaceChildren();
   for(const entry of admin?a.homes:a.senders){
     const row=node('div',null,'row'), info=node('div');
     info.append(node('b',entry.name),node('span',entry.number));
-    if(admin) info.append(node('span',entry.approved+' senders · '+entry.paired+' paired TVs · '+entry.photos+' photos'),
+    if(admin) info.append(node('span',[countLabel(entry.approved,'sender'),countLabel(entry.paired,'paired TV'),countLabel(entry.photos,'photo')].join(' · ')),
       node('span',(entry.size/1048576).toFixed(1)+' MB · '+entry.queued+' pending'+(entry.issued?' · Legacy access':'' )));
     if(entry.invitation){
       const meta=entry.invitation;
@@ -209,6 +287,9 @@ async function refresh(){
   }
   if(!$('list').children.length) $('list').textContent=admin?'Add your first pilot household.':'Add the people who can send photos.';
   if(!admin)await photos();
+}
+function countLabel(n, label) {
+  return n+' '+label+(n===1?'':'s');
 }
 function mode(next) {
   loginMode=next;
@@ -311,6 +392,13 @@ $('revoke').onclick=action(async()=>{
 });
 
 async function household(a){
+  $('photoNumber').textContent=a.number;
+  $('textPhoto').href='sms:'+a.number;
+  const status=$('frameStatus');
+  status.classList.toggle('paired',a.devices.length>0);
+  status.textContent=a.devices.length?'Paired · '+a.devices.map(d=>d.name).join(', '):
+    a.protected || a.issued?'Older TV package active':'No paired TVs yet';
+  $('manageTVs').textContent=a.devices.length?'Manage TVs':'Connect a TV';
   $('devices').replaceChildren();
   for(const d of a.devices){
     const row=node('div',null,'row');
@@ -337,8 +425,8 @@ async function household(a){
     $('deleted').append(row);
   }
 }
-$('mine').onclick=action(async()=>{mine=true;await refresh()});
-$('organize').onclick=action(async()=>{mine=false;await refresh()});
+$('mine').onclick=action(async()=>{mine=true;$('add').reset();await refresh()});
+$('organize').onclick=action(async()=>{mine=false;$('add').reset();await refresh()});
 $('pairForm').onsubmit=action(async()=>{
   const code=$('digits').value.replace(/ /g,'');
   const name=$('deviceName').value.trim();
@@ -357,12 +445,11 @@ $('preferences').onsubmit=action(async()=>{
 function changeSource(){
   const method=$('source').value;
   $('phoneRow').hidden=$('phone').disabled=method!=='manual';
-  $('note').textContent=method==='manual'?'Enter an unused MMS number assigned to your Family Frame profile. Add spares below for automatic assignment.':method==='pool'?'The next available spare will be assigned automatically.':'Use a dedicated profile. Any unused eligible number there may be assigned. No numbers will be purchased.';
+  $('note').textContent=method==='manual'?'Enter an unused MMS number assigned to your Telnyx profile. Add spares below for automatic assignment.':method==='pool'?'The next available spare will be assigned automatically.':'Use a dedicated profile. Any unused eligible number there may be assigned. No numbers will be purchased.';
 }
 $('source').onchange=changeSource;
 function setupFlow(a){
   $('signup').hidden=!!profile.email;
-  if(scanned && !admin && $('digits').value) $('connect').parentNode.insertBefore($('connect'),$('guide'));
   $('accountHelp').textContent=operator?'This login has administrator access. Keep it private.':'Save a login and recovery key. Your original invitation will then expire.';
   $('inventory').hidden=$('assignment').hidden=!admin;
   $('guide').hidden=true;
@@ -382,7 +469,7 @@ function setupFlow(a){
     return;
   }
   $('phoneRow').hidden=$('phone').disabled=false;
-  if(a.protected && a.photos && a.devices.length)return;
+  if((scanned && $('digits').value) || (a.protected && a.photos && a.devices.length))return;
   const steps=[
     [!!profile.email,'Create a login','Save your email, password and recovery key.','signup'],
     [a.senders.length>0,'Add a sender','Enter your personal mobile number.','add'],
@@ -397,7 +484,9 @@ function setupFlow(a){
     const box=node('div',null,done?'done':'todo');
     box.append(node('b',(done?'✓ ':i+1+'. ')+title));
     if(!done)box.append(node('p',description),button(id==='gallery'?'Check photos':'Continue →',async()=>{
-      if(id==='gallery')await refresh();
+      if(id==='gallery'){showSection('gallery');await refresh();}
+      if(id==='add')showSection('people');
+      if(id==='connect' || id==='tv')showSection('televisions');
       if(id==='signup')$('signup').open=true;
       $(id).scrollIntoView({block:'center'});
     }));
@@ -410,7 +499,7 @@ window.addEventListener('hashchange',()=>{
 });
 if(activation){
   mode('activate');
-  $('greeting').textContent='Join Family Frame';
+  $('greeting').textContent='Join Framelee';
   $('welcome').textContent='Create your private family login. Save the recovery key on the next screen.';
   $('passLabel').textContent='Choose a password · 12 characters or more';
   $('code').minLength=12;
