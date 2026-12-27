@@ -202,7 +202,7 @@ def create_app(directory=None, config=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True}
+        return {"ok": True, "roku_version": slides.VERSION}
 
     @app.post("/telnyx", status_code=204)
     async def receive(request: Request):
@@ -218,6 +218,24 @@ def create_app(directory=None, config=None):
         portal = getattr(app.state, "portal", None)
         if portal is not None:
             portal.state.route(raw, stamp, signature)
+
+    from pilot import slides
+
+    def check_tv(request):
+        auth = request.headers.get("authorization", "").encode()
+        if not secrets.compare_digest(auth, ("Bearer " + gallery.config["token"]).encode()):
+            raise HTTPException(401)
+
+    @app.get("/slides")
+    def frames(request: Request, response: Response, pair: bool = False):
+        check_tv(request)
+        response.headers["Cache-Control"] = "private, no-store"
+        return slides.listing(gallery, pair)
+
+    @app.get("/slide/{key}")
+    def view(key: str, request: Request, layout: str="smart", frame: str="none", bg: str="blur"):
+        check_tv(request)
+        return slides.slide(gallery, key, layout, frame, bg)
 
     @app.get("/feed")
     def feed(request: Request, response: Response):

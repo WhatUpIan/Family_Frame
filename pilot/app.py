@@ -1,7 +1,6 @@
 """Family Frame pilot. Single process, one registry and up to five isolated inboxes."""
 import base64
 import hashlib
-import io
 import json
 import os
 import re
@@ -11,7 +10,6 @@ import threading
 import time
 from contextlib import asynccontextmanager, closing, contextmanager
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -22,8 +20,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
+    from . import slides
 else:
     from media import Gallery, LOG
+    import slides
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -231,6 +231,14 @@ def build(original=None, storage=None, password=None):
                     raise HTTPException(404)
                 return Response(row[0], media_type="image/jpeg")
 
+    @app.get("/slides")
+    def frames(pair: bool = False, home=reader):
+        return slides.listing(galleries[home], pair)
+
+    @app.get("/slide/{photo}")
+    def view(photo: str, layout: str="smart", frame: str="none", bg: str="blur", home=reader):
+        return slides.slide(galleries[home], photo, layout, frame, bg)
+
     @app.get("/feed")
     def feed(home=reader):
         with closing(galleries[home].connect()) as db:
@@ -263,16 +271,11 @@ def build(original=None, storage=None, password=None):
         if not domain:
             raise HTTPException(409, "Generate a pilot Railway domain first")
         token = secrets.token_urlsafe(36)
-        out = io.BytesIO()
         with registry() as db:
             number = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
-            with ZipFile(out, "w", ZIP_DEFLATED) as z:
-                for path in (HERE / "roku").rglob("*"):
-                    if path.is_file() and (path.name == "manifest" or path.suffix in (".png", ".brs", ".xml")):
-                        z.write(path, path.relative_to(HERE / "roku").as_posix())
-                z.writestr("config.json", json.dumps(dict(number=number, url="https://" + domain + prefix, token=token)))
+            body = slides.package(dict(number=number, url="https://" + domain + prefix, token=token))
             db.execute("UPDATE homes SET tv=? WHERE id=?", (digest(token), home))
-        return Response(out.getvalue(), media_type="application/zip",
+        return Response(body, media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="FamilyFrame-Pilot.zip"'})
 
     def route(body, stamp, signature):

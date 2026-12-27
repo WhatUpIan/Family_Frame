@@ -11,12 +11,11 @@ sub download()
     xfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
     xfer.InitClientCertificates()
     xfer.AddHeader("Authorization", "Bearer " + config.token)
-    result = {ok: false, id: id, denied: false}
+    result = {ok: false, id: id, denied: false, route: m.top.requestPath}
+    xfer.SetUrl(config.url + m.top.requestPath)
     if id = ""
-        xfer.SetUrl(config.url + "/feed")
         started = xfer.AsyncGetToString()
     else
-        xfer.SetUrl(config.url + "/image/" + id)
         path = "tmp:/" + id + ".jpg"
         started = xfer.AsyncGetToFile(path)
     end if

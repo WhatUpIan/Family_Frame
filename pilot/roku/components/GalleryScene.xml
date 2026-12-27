@@ -3,20 +3,39 @@
   <script type="text/brightscript" uri="GalleryScene.brs"/>
   <children>
     <Poster id="picture" width="1280" height="720" loadDisplayMode="scaleToFit"/>
-    <Group id="empty" translation="[0,247]">
-      <Label width="1280" height="70" horizAlign="center" font="font:LargeBoldSystemFont" text="Family Frame Pilot"/>
-      <Label id="status" width="1280" height="68" translation="[0,73]" horizAlign="center" color="0xBCE7D9FF" text="Looking for photos…"/>
+    <Group id="empty" translation="[0,255]">
+      <Label width="1280" height="58" horizAlign="center" font="font:MediumBoldSystemFont" text="Family Frame"/>
+      <Label id="status" width="1280" height="68" translation="[0,65]" horizAlign="center" color="0xBCE7D9FF" text="Looking for photos…"/>
     </Group>
-    <Group id="details" visible="false" translation="[52,548]">
-      <Rectangle width="1176" height="126" color="0x08151FDD"/>
-      <Rectangle width="5" height="126" color="0xAEE4CBFF"/>
-      <Label id="name" translation="[26,10]" width="800" height="44" color="0xAEE4CBFF" font="font:SmallBoldSystemFont"/>
-      <Label id="caption" translation="[26,51]" width="1124" height="67" wrap="true" maxLines="2" font="font:SmallSystemFont"/>
-      <Label id="count" translation="[790,10]" width="358" height="44" horizAlign="right" font="font:SmallSystemFont"/>
+    <Group id="details" scale="[0.80,0.80]" scaleRotateCenter="[0,0]" visible="false" translation="[60,585]">
+      <Rectangle id="plate" width="540" height="76" color="0x0B1916DB"/>
+      <Label id="name" translation="[16,7]" height="27" color="0xFFD6A3FF" font="font:SmallBoldSystemFont"/>
+      <Label id="caption" translation="[16,35]" width="640" height="60" wrap="true" maxLines="2" font="font:SmallSystemFont"/>
     </Group>
-    <Label id="notice" translation="[60,40]" width="1160" height="48" horizAlign="right" font="font:SmallBoldSystemFont"/>
+    <Animation id="fade" duration="0.65">
+      <FloatFieldInterpolator key="[0,1]" keyValue="[1,0]" fieldToInterp="details.opacity"/>
+    </Animation>
+    <Label id="notice" translation="[60,36]" width="1160" height="44" horizAlign="right" font="font:SmallBoldSystemFont"/>
+    <Group id="hint" translation="[60,44]">
+      <Rectangle width="355" height="44" color="0x0B1916DB"/>
+      <Label width="355" height="44" horizAlign="center" text="2.1   •   Press UP for settings" font="font:SmallSystemFont"/>
+    </Group>
+    <Group id="menu" visible="false">
+      <Rectangle width="1280" height="720" color="0x00000044"/>
+      <Group translation="[668,70]">
+        <Rectangle width="548" height="580" color="0x102C25FB"/>
+        <Label translation="[32,24]" width="480" height="54" text="Slideshow settings" font="font:MediumBoldSystemFont"/>
+        <Label id="counter" translation="[32,78]" width="484" height="38" color="0xC2D8CEFF" font="font:SmallSystemFont"/>
+        <Rectangle id="focusBar" translation="[16,143]" width="516" height="55" color="0x346353FF"/>
+        <Group id="rows"/>
+        <Label translation="[32,476]" width="484" height="36" text="Up / Down to select   •   Left / Right to edit" font="font:SmallSystemFont"/>
+        <Label translation="[32,512]" width="484" height="36" color="0xF7D5ABFF" text="OK to save   •   Back to cancel" font="font:SmallSystemFont"/>
+      </Group>
+    </Group>
     <Timer id="refresh" duration="15" repeat="true"/>
     <Timer id="slide" duration="10" repeat="true"/>
+    <Timer id="fadeDelay" duration="4"/>
+    <Timer id="hintDelay" duration="7"/>
     <Download id="feedTask"/>
     <Download id="imageTask"/>
   </children>

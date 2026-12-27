@@ -10,6 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import FastAPI, Depends, HTTPException, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from gallery import create_app
+from pilot import slides
 
 
 def build():
@@ -57,12 +58,17 @@ def build():
         return {"status": "Family Frame is online."}
 
     @app.get("/roku")
-    def roku(login: HTTPBasicCredentials = Depends(auth)):
+    def roku(login: HTTPBasicCredentials = Depends(auth), classic: bool = False):
         if not secrets.compare_digest(login.password.encode(), password) or login.username != "family":
             raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
         domain = os.getenv("RAILWAY_PUBLIC_DOMAIN","").strip()
         if not re.fullmatch(r"[A-Za-z0-9.-]+", domain):
             raise HTTPException(503, "Generate a public domain in Railway and redeploy.")
+        if not classic:
+            body = slides.package(dict(url="https://"+domain, token=token, number=number), original=True)
+            return Response(body, media_type="application/zip", headers={
+                "Cache-Control":"private, no-store",
+                "Content-Disposition":'attachment; filename="FamilyFrame-2.1.zip"'})
         archive = io.BytesIO()
         with ZipFile("channel.zip") as src, ZipFile(archive, "w", ZIP_DEFLATED) as out:
             for name in src.namelist():
