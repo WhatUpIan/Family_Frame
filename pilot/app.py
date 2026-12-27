@@ -20,10 +20,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides, pairing, accounts, inventory
+    from . import slides, pairing, accounts, inventory, invites
 else:
     from media import Gallery, LOG
-    import slides, pairing, accounts, inventory
+    import slides, pairing, accounts, inventory, invites
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -44,6 +44,7 @@ class Spare(BaseModel):
 
 
 class Enrollment(BaseModel):
+    invite: invites.Invitation | None = None
     name: str = Field(min_length=1,max_length=32)
     number: str | None = Field(default=None,pattern=PHONE)
     source: str = Field(default="manual",pattern="^(manual|pool|telnyx)$")
@@ -89,6 +90,7 @@ def build(original=None, storage=None, password=None):
         """)
         pairing.setup(db)
         accounts.setup(db, admin)
+        invites.setup(db)
         if original:
             family = original.config["family"]
             for number, name in db.execute("SELECT number,name FROM overrides"):
@@ -157,7 +159,7 @@ def build(original=None, storage=None, password=None):
     @app.get("/health")
     def health():
         return {"ok": True, "edition": slides.VERSION,
-                "snapshot_complete": bool(original and (root.parent / "before-2.4" / "complete").is_file())}
+                "snapshot_complete": bool(original and (root.parent / "before-2.5" / "complete").is_file())}
 
     def resolve(value, db):
         if secrets.compare_digest(value.encode(), admin):
@@ -219,10 +221,13 @@ def build(original=None, storage=None, password=None):
                     homes.insert(0, dict(id="original", name="My family", number=reserved,
                                          issued=True, approved=len(original.config["family"])))
                 for entry in homes:
+                    if entry["id"] != "original":
+                        entry["invitation"] = invites.status(db, entry["id"])
                     entry.update(stats(entry["id"]))
                     entry["paired"] = len(pairing.devices(db, entry["id"]))
                 return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original),
-                        "spares":inventory.available(db,reserved),"telnyx":inventory.configured()}
+                        "spares":inventory.available(db,reserved),"telnyx":inventory.configured(),
+                        "sms":invites.enabled() and inventory.configured()}
             if role != "owner":
                 raise HTTPException(403)
             extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home))
@@ -258,15 +263,36 @@ def build(original=None, storage=None, password=None):
             db.execute("DELETE FROM spare_numbers WHERE number=?",(number,))
         return {"ok":True}
 
+    base = "https://"+domain+prefix if domain else ""
+
+    def verified_numbers(body):
+        if body and body.method=="telnyx":
+            if not invites.enabled() or not body.consent:
+                raise HTTPException(409,"Enable Telnyx invitations and confirm consent first.")
+            return inventory.discover(domain)
+        return None
+
+    @app.post("/homes/{home}/invite")
+    def reinvite(home: str, body: invites.Invitation, _=operator):
+        verified = verified_numbers(body)
+        with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()
+            if not row:
+                raise HTTPException(404)
+            result = invites.prepare(db,home,row[0],body,base,reserved,digest,verified)
+        return invites.deliver(registry,result,body,digest)
+
     @app.post("/homes")
     def enroll(contact: Enrollment, _=operator):
         if not contact.name.strip():
             raise HTTPException(400,"Enter a household name")
+        verified = verified_numbers(contact.invite)
         candidates = None
         if contact.source == "telnyx":
             if not inventory.configured():
                 raise HTTPException(409,"Connect Telnyx or add spare numbers first.")
-            candidates = inventory.discover(domain)
+            candidates = verified if verified is not None else inventory.discover(domain)
         if contact.source == "manual" and (not contact.number or contact.number == reserved):
             raise HTTPException(409,"Enter a dedicated, unassigned number.")
         home, token = secrets.token_hex(16), secrets.token_urlsafe(32)
@@ -286,8 +312,12 @@ def build(original=None, storage=None, password=None):
                            (home, contact.name.strip(), number, digest(token)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "This number already belongs to a household")
+            if contact.invite:
+                result = invites.prepare(db,home,number,contact.invite,base,reserved,digest,verified)
             (root / home).mkdir(mode=0o700)
             galleries[home] = Gallery(root / home)
+        if contact.invite:
+            return invites.deliver(registry,result,contact.invite,digest)
         return {"code": token,"number":number}
 
     @app.post("/homes/{home}/reset")
@@ -296,6 +326,7 @@ def build(original=None, storage=None, password=None):
         with registry() as db:
             if not db.execute("UPDATE homes SET owner=?, tv=NULL WHERE id=?", (digest(token), home)).rowcount:
                 raise HTTPException(404)
+            db.execute("DELETE FROM invitations WHERE home=?", (home,))
             accounts.forget(db,home)
             pairing.disconnect(db, home)
         return {"code": token}
@@ -433,6 +464,9 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(403)
         try:
             event = json.loads(body)["data"]
+            if event["event_type"] in ("message.finalized","message.received"):
+                with registry() as db:
+                    invites.event(db,event["event_type"],event["payload"])
             if event["event_type"] != "message.received":
                 return
             p = event["payload"]
@@ -441,7 +475,7 @@ def build(original=None, storage=None, password=None):
             to, sender = p["to"][0]["phone_number"], p["from"]["phone_number"]
             if not all(isinstance(x, str) for x in (to, sender, p["id"])):
                 raise ValueError
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, AttributeError):
             raise HTTPException(400)
         if to == reserved:
             return

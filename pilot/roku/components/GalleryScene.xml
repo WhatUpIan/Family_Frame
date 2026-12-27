@@ -22,7 +22,7 @@
     <Label id="notice" translation="[60,36]" width="1160" height="44" horizAlign="right" font="font:SmallBoldSystemFont"/>
     <Group id="hint" translation="[60,44]">
       <Rectangle width="355" height="44" color="0x0B1916DB"/>
-      <Label width="355" height="44" horizAlign="center" text="2.4   •   Press UP for settings" font="font:SmallSystemFont"/>
+      <Label width="355" height="44" horizAlign="center" text="2.5   •   Press UP for settings" font="font:SmallSystemFont"/>
     </Group>
     <Group id="menu" visible="false">
       <Rectangle width="1280" height="720" color="0x00000044"/>

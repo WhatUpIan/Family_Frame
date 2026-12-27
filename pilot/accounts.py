@@ -17,6 +17,10 @@ class Login(BaseModel):
     remember: bool = False
 
 
+class Activation(Login):
+    invitation: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+
+
 class Recovery(Login):
     key: str = Field(min_length=20, max_length=100)
 
@@ -130,10 +134,18 @@ def mount(app, registry, identity, resolve, digest, prefix):
             key = verifier(body.password,salt)
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
-            if user:
-                if session(db,request,digest) != user:
+            if user or isinstance(body,Activation):
+                if isinstance(body,Activation):
+                    row = db.execute("SELECT home FROM invitations WHERE hashed=? AND expires>?",
+                                     (digest(body.invitation),time.time())).fetchone()
+                    if not row:
+                        raise HTTPException(409,"Invitation expired or replaced. Ask your organizer for a fresh link.")
+                    subject = row[0]
+                    db.execute("UPDATE invitations SET hashed=NULL WHERE home=?", (subject,))
+                elif session(db,request,digest) != user:
                     raise HTTPException(401)
-                subject = principal(user)
+                else:
+                    subject = principal(user)
                 try:
                     db.execute("INSERT INTO accounts VALUES(?,?,?,?,?)",
                                (subject,email,salt,key,digest(recovery)))
@@ -155,6 +167,10 @@ def mount(app, registry, identity, resolve, digest, prefix):
             db.execute("DELETE FROM sessions WHERE principal=?", (subject,))
             issue(db,response,subject,body.remember)
         return {"recovery":recovery}
+
+    @app.post("/activate", dependencies=[Depends(check)])
+    def activate(body: Activation,response: Response):
+        return save(body,response)
 
     @app.post("/register", dependencies=[Depends(check)])
     def register(body: Login,response: Response,request: Request,user=Depends(identity)):

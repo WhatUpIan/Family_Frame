@@ -78,7 +78,7 @@ class Pairing(unittest.TestCase):
         self.c.post("/manage/homes/"+home["id"]+"/reset",headers=self.admin).raise_for_status()
         self.assertEqual(self.c.get("/manage/slides",headers=b).status_code,401)
         self.assertEqual(self.f.rows(self.f.root), self.f.before)
-        self.assertEqual(self.f.rows(self.f.root/"before-2.4"), self.f.before)
+        self.assertEqual(self.f.rows(self.f.root/"before-2.5"), self.f.before)
         self.assertEqual(self.c.get("/feed",headers=self.f.tv).status_code,200)
 
     def test_restore_and_sender_persistence(self):

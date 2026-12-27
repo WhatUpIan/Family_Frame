@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Family Frame · Pilot</title>
 <link rel="stylesheet" href="./style.css">
-<header><div class="brand"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="#205345"/><circle cx="27" cy="13" r="4" fill="#ffc795"/><path d="M7 28L16 14L23 24L27 20L33 28Z" fill="#cbebcb"/></svg>Family Frame</div><small>2.4</small><button hidden id="exit" class="plain">Sign out</button></header>
+<header><div class="brand"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="#205345"/><circle cx="27" cy="13" r="4" fill="#ffc795"/><path d="M7 28L16 14L23 24L27 20L33 28Z" fill="#cbebcb"/></svg>Family Frame</div><small>2.5</small><button hidden id="exit" class="plain">Sign out</button></header>
 <main>
 <p id="error" role="alert" hidden></p>
 <section id="login" class="panel">
@@ -34,7 +34,7 @@
 <section id="portal" hidden>
 <nav id="switcher" hidden><button id="mine">My family</button><button id="organize">Administrator</button></nav>
 <small id="role"></small><h1 id="title"></h1><p id="summary"></p>
-<aside id="invite" hidden><strong id="inviteTitle"></strong><p id="instructions"></p><code id="newcode"></code><button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
+<aside id="invite" hidden><strong id="inviteTitle"></strong><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
 <aside hidden id="backup"><b>Save your new recovery key</b><p>Store it privately in your password manager. This key is shown once. Previous keys have expired.</p><code id="recovery"></code><button id="secured">I saved my key</button></aside>
 <div id="metrics"></div>
 <section id="guide" hidden class="panel pad"><small id="progress"></small><h2>Set up your frame</h2><div id="steps"></div></section>
@@ -53,18 +53,28 @@
 <button>Connect TV</button></form>
 <p id="pairStatus" role="status"></p></section>
 <div class="grid">
-<div class="panel pad"><h2 id="listtitle"></h2><div id="list"></div></div>
+<div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div></div>
 <div class="panel pad"><form id="add">
 <h2 id="action"></h2><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
 <label id="assignment" hidden>Number assignment<select id="source"></select></label>
 <label id="phoneRow"><span id="phonelabel"></span><input required id="phone" type="tel" placeholder="+1 202 555 0100" autocomplete="off"></label>
+<fieldset id="contact" hidden disabled>
+<legend>Primary contact</legend>
+<label>Sender name<input id="recipient" required maxlength="32" autocomplete="off"></label>
+<label>Personal cellphone<input id="cell" required type="tel" placeholder="(404) 555-0123" autocomplete="off"></label>
+<p class="hint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
+<label>Send invitation via<select id="delivery"><option value="messages">My Messages app</option><option id="autoText" value="telnyx">Telnyx SMS</option></select></label>
+<p class="hint" id="smsNote"></p>
+<label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Family Frame invitation by text.</label>
+</fieldset>
+<button class="plain" id="cancelInvite" type="button" hidden>Cancel</button>
 <button id="submit"></button></form><p class="hint" id="note"></p>
 <section id="full" hidden><small>Enrollment complete</small><h2>First photo check</h2>
 <p id="ready"></p><p>Ask each household to send one photo from an approved phone to its own number. Check the photo in the household gallery, then on a spare Roku.</p>
 <p class="hint">A downloaded TV package doesn’t confirm installation. Resetting household access also disconnects its TV.</p></section>
 <div id="tv" hidden><h2>Connected TVs</h2>
 <div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
-<a href="./tv.zip" download id="zip">Download Roku 2.4 ZIP ↓</a>
+<a href="./tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
 <p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
 </div></div>
 <details id="inventory" class="panel pad" hidden><summary id="poolTitle">Spare numbers</summary>

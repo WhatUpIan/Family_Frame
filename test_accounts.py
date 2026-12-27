@@ -109,5 +109,5 @@ class Upgrade24(unittest.TestCase):
         snapshot(self.f.root,self.f.token,"test-copy")
         with Gallery(self.f.root/"before-test-copy"/folder).connect() as db:
             self.assertEqual(db.execute("SELECT jpeg FROM photos").fetchone()[0],b"existing photo")
-        self.assertEqual(self.f.before,self.f.rows(self.f.root/"before-2.4"))
+        self.assertEqual(self.f.before,self.f.rows(self.f.root/"before-2.5"))
         self.assertEqual(self.f.before,self.f.rows(self.f.root))

@@ -59,7 +59,7 @@ def mount(app, registry, household, domain, prefix, reserved, digest, slides):
     def download():
         body = slides.package(dict(url=base(), token="", number="", pairing=True), original=True)
         return Response(body, media_type="application/zip", headers={
-            "Content-Disposition": 'attachment; filename="FamilyFrame-2.4-QR.zip"'})
+            "Content-Disposition": 'attachment; filename="FamilyFrame-2.5-QR.zip"'})
 
     @app.post("/pair/start")
     def start():

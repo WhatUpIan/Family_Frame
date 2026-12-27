@@ -1,6 +1,17 @@
-# Family Frame 2.4
+# Family Frame 2.5
 
-This build extends the original Railway service. Use the repository root Dockerfile, existing volume and existing variables. The public status page stays at /, and the management portal is at /manage/ on the same HTTPS domain. Existing 2.3 TVs remain paired. The registry gets additional tables in place. No original photos are moved or pruned.
+This build extends the original Railway service. Use the repository root Dockerfile, existing volume and existing variables. The public status page stays at /, and the management portal is at /manage/ on the same HTTPS domain. Existing 2.3 and 2.4 TVs remain paired. The registry gets additional tables in place. No original photos are moved or pruned.
+
+## Text invitations
+
+In Administrator, enter a household name, a dedicated photo number or assignment method, and the contact's name and US cellphone. Check the cellphone carefully. It grants immediate sender approval in this household. A new invitation grants access to that household, including existing photos. Only send with permission.
+
+- My Messages app prepares a private invitation. Open Messages on a phone, review the recipient and send. If the device omits the body, paste Copy invitation. The organizer sends this text and the assigned photo number is inside it. The dashboard cannot confirm delivery of a manual draft.
+- Telnyx SMS sends from the assigned photo number. Outbound SMS is disabled by default. Verify sender registration, campaign approval where required, account permissions and recipient opt-in first. Set TELNYX_INVITES_ENABLED=true in Railway alongside TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID and deploy. This switch does not establish compliance. The administrator confirms consent and the destination for each send. Telnyx fees may apply. No texts are sent by deployment.
+- Automatic texts require a matching number in the configured profile. Signed message.finalized events update delivery status. Accepted does not mean delivered. Unknown results are never retried automatically. Check Telnyx before reissuing. STOP blocks new invites to that cellphone and START or UNSTOP clears the block on receipt of a signed inbound event. Automatic sends are limited to three per cellphone per day and spaced at least one minute apart.
+- An unregistered household can use Invite by text or Reissue invitation. This invalidates the prior link and pending web sessions. It keeps images, TV pairings and the assigned number. Changing the contact replaces an unchanged approval created by the previous invitation. For an active family, manage approved senders from their dashboard. Reset access is a separate action that disconnects TVs.
+
+The activation URL carries a random single-use secret in the fragment. The server records its digest and a 48-hour expiration. Opening a link does not consume it. Setting the password does. Do not publish screenshots of links. Existing codes stay valid until claimed or replaced.
 
 ## Sign in and guide a new household
 
@@ -18,7 +29,7 @@ For live discovery, set TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID privately
 
 Use /manage/ on the existing public domain. The administrator can switch to My family, issue a separate family-only code, enroll additional households, monitor incoming queues and gallery sizes, or reset an additional household's access. The family dashboard controls senders, TV pairing, individual disconnection, slideshow defaults and gallery removal or restoration. Removal moves the photo into a recoverable table in the same database. Gallery size counts active JPEG bytes only. Pairing codes expire after ten minutes. The TV polls with a separate high-entropy secret and stores its read-only credential locally. Remote control settings may override dashboard defaults until the next change. Older personalized ZIPs continue to work independently.
 
-Before enabling 2.4 the integrated service snapshots the original and pilot SQLite files and original TV token into FRAME_DIR/before-2.4. It checks integrity and record counts before publishing the directory. Check /manage/health for snapshot_complete. This is a one-time on-volume snapshot, so keep independent backups. If the portal fails to start, check Railway storage and logs before making any changes. Leave existing data in place.
+Before enabling 2.5 the integrated service snapshots the original and pilot SQLite files and original TV token into FRAME_DIR/before-2.5. It checks integrity and record counts before publishing the directory. Check /manage/health for snapshot_complete. This is a one-time on-volume snapshot, so keep independent backups. If the portal fails to start, check Railway storage and logs before making any changes. Leave existing data in place.
 
 ## Original household
 
@@ -31,7 +42,7 @@ Before enabling 2.4 the integrated service snapshots the original and pilot SQLi
 ## Invite the next household
 
 1. Obtain a different MMS-enabled number for each additional household. Confirm pricing first. Assign it to the existing Telnyx profile with the same /telnyx webhook. Do not replace the original number or change any existing variables.
-2. On /manage/ register the new number and household name. Give the household its own private code, displayed once, via a secure channel. Registration does not buy or configure a number.
+2. On /manage/ register the new number and household name. Use a private invitation as described above. Registration does not buy or configure a number.
 3. The household signs in at the same address, approves its own senders, then texts a test JPEG to its dedicated number. Refresh the web gallery to check delivery. A valid signed message must match the destination and approved sender. Only single-recipient messages are supported for additional families.
 4. Download /manage/tv.zip and install it intact using the Roku developer installer. This replaces the sideloaded channel. The ZIP contains the public server address and no credentials. Open it, scan the QR or enter the eight digits at /manage/, sign in with the family code and confirm the matching TV. The administrator can pair the original household via My family. Only approve codes on a TV you control.
 5. Confirm separation with one other household before adding the remaining three. A shared sender can be approved differently in each gallery. Storage for new households is under households-v2 on the existing volume. All galleries keep their archive. Monitor disk space as photos accumulate.
@@ -42,9 +53,9 @@ The new households use revocable codes and read-only TV credentials. Sign out af
 
 Run Python 3.12 with dependencies from requirements.txt. From the repository root run `python -m unittest -v test_upgrade`, then from pilot/ run `python -m unittest -v`. Tests use temporary data and simulated messages.
 
-## Roku 2.4
+## Roku 2.5
 
-The original household downloads FamilyFrame-2.4.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Use /manage/tv.zip for QR pairing. No personalized download is needed for a new TV.
+The original household downloads FamilyFrame-2.5.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Use /manage/tv.zip for QR pairing. No personalized download is needed for a new TV.
 
 Press Up to open the settings panel. Use Up and Down for the row and Left and Right for values. OK saves settings to that Roku, Back cancels. Down outside the menu recalls captions. OK or Play pauses, Left and Right browse. Settings include seven frame styles, three surrounds, three caption settings plus manual recall, and slide times of 10, 15, 30 and 60 seconds.
 
@@ -54,4 +65,4 @@ On supported TVs, select Family Frame under Settings > Theme > Screensavers. Pre
 
 Smart fit preserves the whole photo unless less than 9% would be cropped. Whole photo never crops. Fill and crop is explicit center cropping. Pair portraits groups consecutive portrait candidates in the latest 100 pictures, keeping intervening landscapes as individual slides. A leftover portrait is shown by itself. Captions fade after four seconds by default.
 
-The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.4 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.
+The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.5 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.

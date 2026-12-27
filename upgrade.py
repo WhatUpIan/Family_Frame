@@ -58,7 +58,7 @@ def snapshot(root, token, version):
                 src.backup(dest)
                 if dest.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                     raise RuntimeError("Snapshot integrity check failed")
-                for table in ("photos","inbox","homes","senders","removed","devices"):
+                for table in ("photos","inbox","homes","senders","removed","devices","accounts","overrides","styles","spare_numbers","original_owner"):
                     if src.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
                         sql = "SELECT count(*) FROM " + table
                         if src.execute(sql).fetchone() != dest.execute(sql).fetchone():
@@ -81,7 +81,7 @@ def attach(app, root, password):
         root = root.resolve()
         original = app.state.gallery
         protect(root, original.config["token"])
-        snapshot(root, original.config["token"], "2.4")
+        snapshot(root, original.config["token"], "2.5")
         directory = root / "households-v2"
         directory.mkdir(mode=0o700, exist_ok=True)
         portal = build(original=original, storage=directory, password=password)

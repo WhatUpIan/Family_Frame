@@ -159,7 +159,7 @@ sub paintOptions()
         if i = m.cursor then optionText = "<  " + optionText + "  >"
         m.values[i].text = optionText
     end for
-    m.top.findNode("counter").text = "Family Frame 2.4    /    " + m.photos.count().toStr() + " slides"
+    m.top.findNode("counter").text = "Family Frame 2.5    /    " + m.photos.count().toStr() + " slides"
 end sub
 
 sub openOptions()
