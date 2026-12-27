@@ -16,7 +16,7 @@ SIZE = (1920, 1080)
 FRAMES = ("none", "white", "oak", "walnut", "gold", "instant", "holiday")
 LAYOUTS = ("smart", "fit", "fill", "pair")
 BACKGROUNDS = ("blur", "linen", "black")
-VERSION = "2.1"
+VERSION = "2.2"
 _lock = threading.Lock()
 _cache = OrderedDict()
 
@@ -77,26 +77,24 @@ def backdrop(img, mode):
     return ImageEnhance.Brightness(small).enhance(.60).resize(SIZE, Image.Resampling.BILINEAR)
 
 
-def place(canvas, img, center, frame):
-    x, y = center[0] - img.width // 2, center[1] - img.height // 2
-    if frame == "none":
-        canvas.paste(img, (x, y))
-        return
-    mat = 24 if frame in ("white", "instant") else 16
-    rail = 0 if frame in ("white", "instant") else 17
-    extra = 54 if frame == "instant" else 0
-    y -= extra // 2
-    pad = mat + rail
-    w, h = img.width + 2*pad, img.height + 2*pad + extra
-    left, top = x - pad, y - pad
-    shadow = Image.new("L", (w+48, h+48))
-    ImageDraw.Draw(shadow).rectangle((24,24,w+23,h+23), fill=120)
-    canvas.paste((0,0,0), (left-24,top-15,left+w+24,top+h+33), shadow.filter(ImageFilter.GaussianBlur(10)))
+def compose(images, layout, frame, background):
+    # One frame at the panel boundary, independent of photo aspect ratio.
+    canvas = backdrop(images[0], background)
     draw = ImageDraw.Draw(canvas)
+    w, h = SIZE
     def box(n):
-        return left+n, top+n, left+w-n-1, top+h-n-1
-    draw.rectangle(box(0), fill="#fffaf1")
-    if rail:
+        return n, n, w-n-1, h-n-1
+
+    pad = 0
+    extra = 54 if frame == "instant" else 0
+    if frame != "none":
+        pad = 24 if frame in ("white", "instant") else 33
+        draw.rectangle(box(0), outline="#fffaf1", width=pad)
+        if extra:
+            draw.rectangle((0,h-pad-extra,w-1,h-pad), fill="#fffaf1")
+        draw.rectangle((pad-1,pad-1,w-pad,h-pad-extra), outline="#b5aea2")
+    if pad == 33:
+        rail = 17
         palette = {
             "oak": ("#714528","#e1b589","#ae7141","#bd8650","#734628"),
             "walnut": ("#211411","#976343","#4a2e23","#603c2c","#321b12"),
@@ -107,30 +105,27 @@ def place(canvas, img, center, frame):
             tone = 0 if n==0 else 1 if n in (1,2,13) else 4 if n>=14 else 2+n%2
             draw.rectangle(box(n), outline=palette[tone])
         if frame=="holiday":
-            for sx in (left+8,left+w-9):
-                for sy in (top+8,top+h-9):
+            for sx in (8,w-9):
+                for sy in (8,h-9):
                     draw.ellipse((sx-5,sy-5,sx+5,sy+5),fill="#d65742")
-    draw.rectangle(box(pad-1),outline="#b5aea2")
-    canvas.paste(img,(x,y))
 
-
-def render(images, layout, frame, background):
-    pair = len(images)==2
-    margin = 62 if frame != "none" else 0
-    max_w = (SIZE[0]//2 - 16 if pair else SIZE[0]) - 2*margin
-    max_h = SIZE[1] - 2*margin - (54 if frame=="instant" else 0)
-    canvas = backdrop(images[0], background)
+    pair = len(images) == 2
+    max_w = w//2 - pad - 12 if pair else w - 2*pad
+    max_h = h - 2*pad - extra
     for index, image in enumerate(images):
         ratio = (image.width / image.height) / (max_w / max_h)
         crop = layout == "fill" or (layout == "smart" and min(ratio,1/ratio) >= .91)
         resize = ImageOps.fit if crop else ImageOps.contain
-        fitted = resize(image,(max_w,max_h),method=Image.Resampling.LANCZOS)
-        cx = SIZE[0]//2
+        fitted = resize(image, (max_w,max_h), method=Image.Resampling.LANCZOS)
+        x = (w - fitted.width)//2
         if pair:
-            # Keep the two mats close to the center even for narrow portraits.
-            offset = fitted.width//2 + margin + 12
-            cx += offset if index else -offset
-        place(canvas, fitted, (cx, SIZE[1]//2),frame)
+            x = w//2 + 12 if index else w//2 - 12 - fitted.width
+        canvas.paste(fitted, (x, pad + (max_h - fitted.height)//2))
+    return canvas
+
+
+def render(images, layout, frame, background):
+    canvas = compose(images, layout, frame, background)
     out = io.BytesIO()
     canvas.save(out, "JPEG", quality=88)
     return out.getvalue()

@@ -1,8 +1,9 @@
 title=Family Frame Pilot
 major_version=2
-minor_version=1
+minor_version=2
 build_version=1
 ui_resolutions=hd
 mm_icon_focus_hd=pkg:/images/icon.png
 splash_screen_hd=pkg:/images/splash.png
 splash_color=#101c24
+screensaver_title=Family Frame

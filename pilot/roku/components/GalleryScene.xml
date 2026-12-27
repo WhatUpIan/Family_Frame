@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="GalleryScene" extends="Scene">
+  <interface>
+    <field id="saverMode" type="boolean" value="false" onChange="configureSaver"/>
+  </interface>
   <script type="text/brightscript" uri="GalleryScene.brs"/>
   <children>
     <Poster id="picture" width="1280" height="720" loadDisplayMode="scaleToFit"/>
@@ -18,7 +21,7 @@
     <Label id="notice" translation="[60,36]" width="1160" height="44" horizAlign="right" font="font:SmallBoldSystemFont"/>
     <Group id="hint" translation="[60,44]">
       <Rectangle width="355" height="44" color="0x0B1916DB"/>
-      <Label width="355" height="44" horizAlign="center" text="2.1   •   Press UP for settings" font="font:SmallSystemFont"/>
+      <Label width="355" height="44" horizAlign="center" text="2.2   •   Press UP for settings" font="font:SmallSystemFont"/>
     </Group>
     <Group id="menu" visible="false">
       <Rectangle width="1280" height="720" color="0x00000044"/>

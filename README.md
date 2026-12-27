@@ -24,12 +24,16 @@ The new households use revocable codes and read-only TV credentials. Sign out af
 
 Run Python 3.12 with dependencies from requirements.txt. From the repository root run `python -m unittest -v test_upgrade`, then from pilot/ run `python -m unittest -v`. Tests use temporary data and simulated messages.
 
-## Roku 2.1
+## Roku 2.2
 
-The original household downloads FamilyFrame-2.1.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Additional households use their own portal download, which replaces only their household's TV credential.
+The original household downloads FamilyFrame-2.2.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Additional households use their own portal download, which replaces only their household's TV credential.
 
 Press Up to open the settings panel. Use Up and Down for the row and Left and Right for values. OK saves settings to that Roku, Back cancels. Down outside the menu recalls captions. OK or Play pauses, Left and Right browse. Settings include seven frame styles, three surrounds, three caption settings plus manual recall, and slide times of 10, 15, 30 and 60 seconds.
 
+Each frame now touches all four screen edges. Portraits share one outer frame in Pair portraits. Choose Fill and crop if you want the image to cover the entire opening.
+
+On supported TVs, select Family Frame under Settings > Theme > Screensavers. Preview, set it as the screensaver, then choose a wait time. Idle mode uses saved settings, hides setup messages and fades visible captions. Anyone near the TV can see the photos when it idles. Press Home to exit. The slideshow continues making network requests while active. To prevent scheduled shutdown, check Settings > System > Power > Auto power savings and the sleep timer. Roku controls idle activation and power.
+
 Smart fit preserves the whole photo unless less than 9% would be cropped. Whole photo never crops. Fill and crop is explicit center cropping. Pair portraits groups consecutive portrait candidates in the latest 100 pictures, keeping intervening landscapes as individual slides. A leftover portrait is shown by itself. Captions fade after four seconds by default.
 
-The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.1 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.
+The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.2 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.

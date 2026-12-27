@@ -33,13 +33,30 @@ class Slides(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 self.assertIn("major_version="+version,z.read("manifest").decode())
                 if version=="2":
-                    self.assertIn("minor_version=1",z.read("manifest").decode())
-                    self.assertIn("2.1.zip",r.headers["Content-Disposition"])
+                    self.assertIn("minor_version=2",z.read("manifest").decode())
+                    self.assertIn("screensaver_title=Family Frame",z.read("manifest").decode())
+                    source = z.read("source/main.brs").decode()
+                    self.assertIn("sub RunScreenSaver()",source)
+                    self.assertIn("sub Main()",source)
+                    self.assertIn("2.2.zip",r.headers["Content-Disposition"])
                 for n in z.namelist():
                     if n.endswith(".xml"):
                         ElementTree.fromstring(z.read(n))
                 self.assertEqual(json.loads(z.read("config.json"))["token"], self.fixture.token)
         self.assertEqual(self.fixture.rows(self.fixture.root),self.fixture.before)
+
+    def test_full_panel_frames(self):
+        portrait = Image.new("RGB", (90,160), "red")
+        for frame in slides.FRAMES[1:]:
+            for layout, count in (("fit",1), ("fill",1), ("pair",2)):
+                with self.subTest(frame=frame,layout=layout):
+                    view = slides.compose([portrait]*count,layout,frame,"black")
+                    edge = view.getpixel((0,0))
+                    self.assertNotEqual(edge,(8,9,8))
+                    for xy in [(0,540),(1919,540),(960,0),(960,1079),(1919,1079)]:
+                        self.assertEqual(view.getpixel(xy),edge)
+                    self.assertEqual(view.getpixel((64,540)) == (255,0,0),layout=="fill")
+                    self.assertEqual(view.getpixel((960,540)) == (255,0,0),count==1)
 
     def test_pairing_and_read_only_rendering(self):
         for w,h,color in [(80,120,"red"),(100,150,"blue"),(200,120,"orange"),(80,130,"green")]:

@@ -1,8 +1,17 @@
 sub Main()
+    showGallery(false)
+end sub
+
+sub RunScreenSaver()
+    showGallery(true)
+end sub
+
+sub showGallery(saver as boolean)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
     screen.SetMessagePort(port)
     scene = screen.CreateScene("GalleryScene")
+    scene.saverMode = saver
     screen.Show()
     while true
         event = wait(0, port)

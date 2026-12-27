@@ -68,7 +68,7 @@ def build():
             body = slides.package(dict(url="https://"+domain, token=token, number=number), original=True)
             return Response(body, media_type="application/zip", headers={
                 "Cache-Control":"private, no-store",
-                "Content-Disposition":'attachment; filename="FamilyFrame-2.1.zip"'})
+                "Content-Disposition":f'attachment; filename="FamilyFrame-{slides.VERSION}.zip"'})
         archive = io.BytesIO()
         with ZipFile("channel.zip") as src, ZipFile(archive, "w", ZIP_DEFLATED) as out:
             for name in src.namelist():

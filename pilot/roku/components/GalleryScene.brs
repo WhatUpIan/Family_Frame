@@ -36,6 +36,14 @@ sub init()
     refresh()
 end sub
 
+sub configureSaver()
+    if not m.top.saverMode then return
+    hideHint()
+    m.notice.visible = false
+    m.top.findNode("empty").visible = false
+    m.top.backgroundColor = "0x000000FF"
+end sub
+
 sub initOptions()
     m.titles = ["Layout","Frame","Surround","Captions","Slide time"]
     m.choices = [
@@ -86,7 +94,7 @@ sub paintOptions()
         if i = m.cursor then optionText = "<  " + optionText + "  >"
         m.values[i].text = optionText
     end for
-    m.top.findNode("counter").text = "Family Frame 2.1    /    " + m.photos.count().toStr() + " slides"
+    m.top.findNode("counter").text = "Family Frame 2.2    /    " + m.photos.count().toStr() + " slides"
 end sub
 
 sub openOptions()
@@ -180,7 +188,9 @@ sub feedReady()
 end sub
 
 function slideKey() as string
-    return m.photos[m.index].id + "_" + m.prefs[0].toStr() + m.prefs[1].toStr() + m.prefs[2].toStr()
+    prefix = ""
+    if m.top.saverMode then prefix = "saver_"
+    return prefix + m.photos[m.index].id + "_" + m.prefs[0].toStr() + m.prefs[1].toStr() + m.prefs[2].toStr()
 end function
 
 sub resetClock()
@@ -275,7 +285,7 @@ sub reveal(forceShow as boolean)
     m.fade.control = "stop"
     m.details.opacity = 1
     m.details.visible = (forceShow or m.prefs[3] <> 2) and not m.menu.visible and m.current <> ""
-    if m.prefs[3] <> 1 then m.delay.control = "start"
+    if m.top.saverMode or m.prefs[3] <> 1 then m.delay.control = "start"
 end sub
 
 sub fadeDetails()
@@ -294,7 +304,7 @@ sub moveBy(delta as integer)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    if not press then return false
+    if m.top.saverMode or not press then return false
     if m.menu.visible
         if key = "up" or key = "down"
             stepBy = 1
@@ -334,7 +344,7 @@ sub clearGallery()
     m.index = 0
     m.picture.uri = ""
     m.details.visible = false
-    m.top.findNode("empty").visible = true
+    m.top.findNode("empty").visible = not m.top.saverMode
     for each id in m.cache
         DeleteFile("tmp:/" + id + ".jpg")
     end for
