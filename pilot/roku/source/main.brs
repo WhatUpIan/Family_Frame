@@ -12,6 +12,7 @@ sub showGallery(saver as boolean)
     screen.SetMessagePort(port)
     scene = screen.CreateScene("GalleryScene")
     scene.saverMode = saver
+    scene.launch = true
     screen.Show()
     while true
         event = wait(0, port)

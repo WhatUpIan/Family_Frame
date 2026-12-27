@@ -3,6 +3,7 @@ sub init()
     m.top.backgroundColor = "0x101C24FF"
     m.top.setFocus(true)
     m.config = ParseJson(ReadAsciiFile("pkg:/config.json"))
+    m.usePairing = m.config.doesExist("pairing")
     m.cache = []
     m.photos = []
     m.index = 0
@@ -20,19 +21,83 @@ sub init()
     m.delay.observeField("fire", "fadeDetails")
     hintTimer = m.top.findNode("hintDelay")
     hintTimer.observeField("fire", "hideHint")
-    hintTimer.control = "start"
+    m.hintTimer = hintTimer
     m.menu = m.top.findNode("menu")
     initOptions()
     m.slide.observeField("fire", "advance")
     m.feed = m.top.findNode("feedTask")
     m.image = m.top.findNode("imageTask")
-    m.feed.config = m.config
-    m.image.config = m.config
+    m.pair = m.top.findNode("pairTask")
+    m.pair.observeField("result","pairReady")
     m.feed.observeField("result", "feedReady")
     m.image.observeField("result", "imageReady")
     timer = m.top.findNode("refresh")
     timer.observeField("fire", "refresh")
-    timer.control = "start"
+    m.refreshTimer = timer
+    m.linking = false
+end sub
+
+sub launchGallery()
+    if m.usePairing
+        m.link = CreateObject("roRegistrySection","FamilyFramePair23")
+        if m.link.read("server") = m.config.url
+            m.config.token = m.link.read("token")
+            m.config.number = m.link.read("number")
+        end if
+        if m.config.token = ""
+            beginPair()
+            return
+        end if
+    end if
+    startGallery()
+end sub
+
+sub beginPair()
+    if m.linking then return
+    m.linking = true
+    m.refreshTimer.control = "stop"
+    m.slide.control = "stop"
+    m.menu.visible = false
+    hideHint()
+    clearGallery()
+    if m.top.saverMode then return
+    m.top.findNode("pairPanel").visible = true
+    m.pair.baseUrl = m.config.url
+    m.pair.control = "run"
+end sub
+
+sub pairReady()
+    result = m.pair.result
+    if result.token <> invalid
+        m.config.token = result.token
+        m.config.number = result.number
+        m.link.write("server",m.config.url)
+        m.link.write("token",result.token)
+        m.link.write("number",result.number)
+        m.link.flush()
+        m.linking = false
+        m.paused = false
+        m.top.findNode("pairPanel").visible = false
+        m.top.findNode("qr").uri = ""
+        startGallery()
+    else if result.code <> invalid
+        m.top.findNode("qr").uri = result.uri
+        m.top.findNode("pairCode").text = Left(result.code,4) + "  " + Right(result.code,4)
+        m.top.findNode("pairPage").text = "Or enter the code at " + result.page
+    else
+        m.top.findNode("pairCode").text = "Reconnecting…"
+        m.top.findNode("qr").uri = ""
+    end if
+end sub
+
+sub startGallery()
+    if not m.top.saverMode
+        m.top.findNode("hint").visible = true
+        m.hintTimer.control = "start"
+    end if
+    m.feed.config = m.config
+    m.image.config = m.config
+    m.refreshTimer.control = "start"
     refresh()
 end sub
 
@@ -94,7 +159,7 @@ sub paintOptions()
         if i = m.cursor then optionText = "<  " + optionText + "  >"
         m.values[i].text = optionText
     end for
-    m.top.findNode("counter").text = "Family Frame 2.2    /    " + m.photos.count().toStr() + " slides"
+    m.top.findNode("counter").text = "Family Frame 2.3    /    " + m.photos.count().toStr() + " slides"
 end sub
 
 sub openOptions()
@@ -133,7 +198,7 @@ function feedPath() as string
 end function
 
 sub refresh()
-    if m.polling then return
+    if m.linking or m.polling then return
     m.polling = true
     m.feed.requestPath = feedPath()
     m.feed.control = "run"
@@ -144,6 +209,12 @@ sub feedReady()
     result = m.feed.result
     if result.denied
         clearGallery()
+        if m.usePairing
+            m.link.delete("token")
+            m.link.flush()
+            beginPair()
+            return
+        end if
         m.notice.text = ""
         m.top.findNode("status").text = "TV access ended. Download a new TV package."
         return
@@ -156,6 +227,23 @@ sub feedReady()
         m.notice.text = "Connection lost   •   Retrying"
         m.top.findNode("status").text = "Check the server and TV connection."
         return
+    end if
+    if result.style <> invalid and not m.menu.visible
+        if result.style.revision <> m.registry.read("revision")
+            m.prefs = result.style.options
+            for i = 0 to 4
+                m.registry.write("option" + i.toStr(), m.prefs[i].toStr())
+            end for
+            m.registry.write("revision",result.style.revision)
+            m.registry.flush()
+            if result.route <> feedPath()
+                clearGallery()
+                refresh()
+                return
+            end if
+            resetClock()
+            reveal(false)
+        end if
     end if
     showState()
     incoming = result.photos
@@ -304,7 +392,7 @@ sub moveBy(delta as integer)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
-    if m.top.saverMode or not press then return false
+    if m.linking or m.top.saverMode or not press then return false
     if m.menu.visible
         if key = "up" or key = "down"
             stepBy = 1

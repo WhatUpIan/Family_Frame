@@ -20,10 +20,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides
+    from . import slides, pairing
 else:
     from media import Gallery, LOG
-    import slides
+    import slides, pairing
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -77,7 +77,24 @@ def build(original=None, storage=None, password=None):
             home TEXT REFERENCES homes(id), number TEXT, name TEXT NOT NULL,
             PRIMARY KEY(home,number));
         """)
+        pairing.setup(db)
+        if original:
+            family = original.config["family"]
+            for number, name in db.execute("SELECT number,name FROM overrides"):
+                if name:
+                    family[number] = name
+                else:
+                    family.pop(number, None)
         galleries = {row["id"]: Gallery(root / row["id"]) for row in db.execute("SELECT id FROM homes")}
+
+    def gallery_for(home):
+        return original if home == "original" else galleries[home]
+
+    def stats(home):
+        with closing(gallery_for(home).connect()) as db:
+            count, size = db.execute("SELECT count(*),coalesce(sum(length(jpeg)),0) FROM photos").fetchone()
+            queued = db.execute("SELECT count(*) FROM inbox WHERE url IS NOT NULL").fetchone()[0]
+        return dict(photos=count, size=size, queued=queued)
 
     def work(stop):
         while not stop.is_set():
@@ -128,7 +145,8 @@ def build(original=None, storage=None, password=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True, "edition": "pilot-v2"}
+        return {"ok": True, "edition": slides.VERSION,
+                "snapshot_complete": bool(original and (root.parent / "before-2.3" / "complete").is_file())}
 
     def identity(request: Request):
         auth = request.headers.get("authorization", "")
@@ -139,6 +157,11 @@ def build(original=None, storage=None, password=None):
             return "admin", None
         hashed = digest(value)
         with registry() as db:
+            if original and db.execute("SELECT 1 FROM original_owner WHERE owner=?", (hashed,)).fetchone():
+                return "owner", "original"
+            device = db.execute("SELECT home FROM devices WHERE token=?", (hashed,)).fetchone()
+            if device:
+                return "tv", device[0]
             row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed, hashed)).fetchone()
         if not row:
             raise HTTPException(401)
@@ -151,14 +174,25 @@ def build(original=None, storage=None, password=None):
             return user[1]
         return Depends(check)
 
+    def family_id(user=Depends(identity)):
+        if user[0] == "admin" and original:
+            return "original"
+        if user[0] != "owner":
+            raise HTTPException(403)
+        return user[1]
+
+    household = Depends(family_id)
+    pairing.mount(app, registry, household, domain, prefix, reserved, digest, slides)
     owner = require("owner")
     operator = require("admin")
     reader = require("owner", "tv")
 
     @app.get("/account")
-    def account(user=Depends(identity)):
+    def account(mine: bool=False, user=Depends(identity)):
         role, home = user
         with registry() as db:
+            if role == "admin" and mine and original:
+                role, home = "owner", "original"
             if role == "admin":
                 rows = db.execute("""SELECT id,name,number,tv IS NOT NULL AS issued,
                                   (SELECT count(*) FROM senders WHERE home=homes.id) AS approved
@@ -167,12 +201,19 @@ def build(original=None, storage=None, password=None):
                 if original:
                     homes.insert(0, dict(id="original", name="My family", number=reserved,
                                          issued=True, approved=len(original.config["family"])))
+                for entry in homes:
+                    entry.update(stats(entry["id"]))
+                    entry["paired"] = len(pairing.devices(db, entry["id"]))
                 return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original)}
             if role != "owner":
                 raise HTTPException(403)
+            extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home))
+            if home == "original":
+                return dict(role=role,name="My family",number=reserved,protected=True,
+                            senders=[dict(number=n,name=v) for n,v in sorted(family.items())], **extra)
             row = db.execute("SELECT name,number,tv IS NOT NULL AS issued FROM homes WHERE id=?", (home,)).fetchone()
             senders = db.execute("SELECT name,number FROM senders WHERE home=? ORDER BY name", (home,))
-            return {"role": role, **dict(row), "senders": [dict(r) for r in senders]}
+            return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders]}
 
     @app.post("/homes")
     def enroll(contact: Contact, _=operator):
@@ -200,19 +241,38 @@ def build(original=None, storage=None, password=None):
         with registry() as db:
             if not db.execute("UPDATE homes SET owner=?, tv=NULL WHERE id=?", (digest(token), home)).rowcount:
                 raise HTTPException(404)
+            pairing.disconnect(db, home)
         return {"code": token}
 
+    if original:
+        @app.post("/family-code")
+        def family_code(_=operator):
+            token = secrets.token_urlsafe(32)
+            with registry() as db:
+                db.execute("INSERT OR REPLACE INTO original_owner VALUES(1,?)", (digest(token),))
+            return {"code": token}
+
     @app.put("/senders")
-    def approve(contact: Contact, home=owner):
+    def approve(contact: Contact, home=household):
         if not contact.name.strip():
             raise HTTPException(400, "Enter a name")
         with registry() as db:
+            if home == "original":
+                db.execute("INSERT OR REPLACE INTO overrides VALUES(?,?)", (contact.number,contact.name.strip()))
+                db.commit()
+                family[contact.number] = contact.name.strip()
+                return {"ok": True}
             db.execute("INSERT OR REPLACE INTO senders VALUES(?,?,?)", (home, contact.number, contact.name.strip()))
         return {"ok": True}
 
     @app.post("/senders/remove")
-    def remove(contact: Contact, home=owner):
+    def remove(contact: Contact, home=household):
         with registry() as db:
+            if home == "original":
+                db.execute("INSERT OR REPLACE INTO overrides VALUES(?,NULL)", (contact.number,))
+                db.commit()
+                family.pop(contact.number,None)
+                return {"ok": True}
             db.execute("DELETE FROM senders WHERE home=? AND number=?", (home, contact.number))
         return {"ok": True}
 
@@ -233,30 +293,56 @@ def build(original=None, storage=None, password=None):
 
     @app.get("/slides")
     def frames(pair: bool = False, home=reader):
-        return slides.listing(galleries[home], pair)
+        result = slides.listing(gallery_for(home), pair)
+        with registry() as db:
+            result["style"] = pairing.style(db,home)
+        return result
 
     @app.get("/slide/{photo}")
     def view(photo: str, layout: str="smart", frame: str="none", bg: str="blur", home=reader):
-        return slides.slide(galleries[home], photo, layout, frame, bg)
+        return slides.slide(gallery_for(home), photo, layout, frame, bg)
 
     @app.get("/feed")
     def feed(home=reader):
-        with closing(galleries[home].connect()) as db:
+        with closing(gallery_for(home).connect()) as db:
             rows = db.execute("SELECT id,sender,caption FROM photos ORDER BY rowid DESC")
             return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
 
     @app.get("/image/{photo}")
     def image(photo: str, home=reader):
-        with closing(galleries[home].connect()) as db:
+        with closing(gallery_for(home).connect()) as db:
             row = db.execute("SELECT jpeg FROM photos WHERE id=?", (photo,)).fetchone()
             if not row:
                 raise HTTPException(404)
             return Response(row[0], media_type="image/jpeg")
 
     @app.delete("/image/{photo}")
-    def delete(photo: str, home=owner):
-        with closing(galleries[home].connect()) as db, db:
-            if not db.execute("DELETE FROM photos WHERE id=?", (photo,)).rowcount:
+    def delete(photo: str, home=household):
+        with closing(gallery_for(home).connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS removed(id TEXT PRIMARY KEY,sender TEXT,caption TEXT,jpeg BLOB)")
+            if not db.execute("INSERT INTO removed SELECT * FROM photos WHERE id=?", (photo,)).rowcount:
+                raise HTTPException(404)
+            db.execute("DELETE FROM photos WHERE id=?", (photo,))
+        return {"ok": True}
+
+    @app.get("/removed")
+    def removed(home=household):
+        with closing(gallery_for(home).connect()) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='removed'").fetchone():
+                return []
+            return [dict(id=k,sender=n,caption=c) for k,n,c in db.execute(
+                "SELECT id,sender,caption FROM removed ORDER BY rowid DESC")]
+
+    @app.post("/restore/{photo}")
+    def restore(photo: str, home=household):
+        with closing(gallery_for(home).connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='removed'").fetchone():
+                raise HTTPException(404)
+            if not db.execute("INSERT INTO photos SELECT * FROM removed WHERE id=?", (photo,)).rowcount:
+                raise HTTPException(404)
+            if not db.execute("DELETE FROM removed WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
         return {"ok": True}
 
@@ -268,6 +354,8 @@ def build(original=None, storage=None, password=None):
 
     @app.post("/roku")
     def package(home=owner):
+        if home == "original":
+            raise HTTPException(403)
         if not domain:
             raise HTTPException(409, "Generate a pilot Railway domain first")
         token = secrets.token_urlsafe(36)

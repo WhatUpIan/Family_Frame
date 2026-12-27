@@ -3,12 +3,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Family Frame · Pilot</title>
 <link rel="stylesheet" href="./style.css">
-<header><div class="brand"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="#205345"/><circle cx="27" cy="13" r="4" fill="#ffc795"/><path d="M7 28L16 14L23 24L27 20L33 28Z" fill="#cbebcb"/></svg>Family Frame</div><small>Pilot 02</small><button hidden id="exit" class="plain">Sign out</button></header>
+<header><div class="brand"><svg viewBox="0 0 40 40" width="36" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="10" fill="#205345"/><circle cx="27" cy="13" r="4" fill="#ffc795"/><path d="M7 28L16 14L23 24L27 20L33 28Z" fill="#cbebcb"/></svg>Family Frame</div><small>2.3</small><button hidden id="exit" class="plain">Sign out</button></header>
 <main>
 <p id="error" role="alert" hidden></p>
 <section id="login" class="panel">
 <div class="intro"><small>Private family gallery</small>
-<h1>Welcome home.</h1><p>Enter your access code to manage the photos and people on your family’s TV.</p>
+<h1>Welcome home.</h1><p id="welcome">Enter your access code to manage the photos and people on your family’s TV.</p>
 <form id="signin"><label>Access code<input id="code" type="password" autocomplete="current-password" required></label><button>Open Family Frame →</button></form>
 <p class="hint">Need a code? Ask the pilot organizer.</p></div>
 <svg class="land" viewBox="0 0 420 510" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration of a cabin nestled among pine trees at sunset">
@@ -24,8 +24,18 @@
 <g fill="#17372f"><use href="#pine" transform="translate(44 138) scale(2.35)"/><use href="#pine" transform="translate(95 292)"/><path d="M0 438Q220 469 420 375V510H0"/></g></svg>
 </section>
 <section id="portal" hidden>
+<nav id="switcher" hidden><button id="mine">My family</button><button id="organize">Administrator</button></nav>
 <small id="role"></small><h1 id="title"></h1><p id="summary"></p>
 <aside id="invite" hidden>Save this private household code now. It’s shown only once.<code id="newcode"></code><button id="copy">Copy code</button> <button class="plain" id="dismiss">Done</button></aside>
+<div id="metrics"></div>
+<section id="connect" class="panel pad" hidden>
+<small>Roku activation</small><h2 id="pairHeading"></h2>
+<p>Only approve a code you can see on your own TV. Anyone near it can see your photos.</p>
+<form id="pairForm">
+<label>8-digit TV code<input id="digits" inputmode="numeric" autocomplete="off" placeholder="0000 0000" pattern="[0-9]{4} ?[0-9]{4}" required></label>
+<label>TV name<input id="deviceName" value="Living room" required maxlength="40"></label>
+<button>Connect TV</button></form>
+<p id="pairStatus" role="status"></p></section>
 <div class="grid">
 <div class="panel pad"><h2 id="listtitle"></h2><div id="list"></div></div>
 <div class="panel pad"><form id="add">
@@ -35,9 +45,15 @@
 <section id="full" hidden><small>Enrollment complete</small><h2>First photo check</h2>
 <p id="ready"></p><p>Ask each household to send one photo from an approved phone to its own number. Check the photo in the household gallery, then on a spare Roku.</p>
 <p class="hint">A downloaded TV package doesn’t confirm installation. Resetting household access also disconnects its TV.</p></section>
-<div id="tv" hidden><h2>Roku access</h2><p id="issued"></p><button id="zip">Download pilot ZIP</button> <button class="plain" id="revoke">Revoke</button>
-<p class="hint">Keep this file private. Install only on a spare Roku. Installing replaces its existing developer app.</p></div></div>
-</div>
+<div id="tv" hidden><h2>Connected TVs</h2>
+<div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
+<a href="./tv.zip" download id="zip">Download Roku 2.3 ZIP ↓</a>
+<p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
+</div></div>
+<section id="stylePanel" class="panel pad" hidden><small>Paired TVs</small><h2>Slideshow settings</h2>
+<form id="preferences"><div id="selects"></div><button>Apply to paired TVs</button></form>
+<p class="hint" id="saved" role="status">Changes apply on the next refresh. Older packages keep their remote settings.</p></section>
+<details id="bin" hidden><summary id="binTitle">Removed photos</summary><div id="deleted"></div></details>
 <section id="gallery" hidden><div class="row"><h2>Photos</h2><button id="refresh" class="plain">Refresh</button></div><div id="photos"></div></section>
 </section>
 </main><script src="./ui.js"></script>

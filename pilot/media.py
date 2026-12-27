@@ -14,7 +14,6 @@ from PIL import Image, ImageOps
 
 LOG = logging.getLogger("uvicorn.error")
 LIMIT = 10 * 1024 * 1024
-KEEP = 100
 
 
 class AttachmentError(ValueError):
@@ -102,7 +101,6 @@ class Gallery:
     def save(self, jpeg, sender, caption, job=None):
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO photos VALUES(?,?,?,?)", (secrets.token_hex(24), sender, caption, jpeg))
-            db.execute("DELETE FROM photos WHERE rowid NOT IN (SELECT rowid FROM photos ORDER BY rowid DESC LIMIT ?)", (KEEP,))
             if job is not None:
                 self.finish(db, job)
 

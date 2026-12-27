@@ -1,13 +1,19 @@
-# Family Frame 2.0
+# Family Frame 2.3
 
 This build extends the original Railway service. Use the repository root Dockerfile, existing volume and existing variables. The public status page stays at /, and the management portal is at /manage/ on the same HTTPS domain. There is no new project, database migration, number purchase or installation for the original family.
+
+## Pairing and dashboards
+
+Use /manage/ on the existing public domain. The administrator can switch to My family, issue a separate family-only code, enroll additional households, monitor incoming queues and gallery sizes, or reset an additional household's access. The family dashboard controls senders, TV pairing, individual disconnection, slideshow defaults and gallery removal or restoration. Removal moves the photo into a recoverable table in the same database. Gallery size counts active JPEG bytes only. Pairing codes expire after ten minutes. The TV polls with a separate high-entropy secret and stores its read-only credential locally. Remote control settings may override dashboard defaults until the next change. Older personalized ZIPs continue to work independently.
+
+Before enabling 2.3 the integrated service snapshots the original and pilot SQLite files and original TV token into FRAME_DIR/before-2.3. It checks integrity and record counts before publishing the directory. Check /manage/health for snapshot_complete. This is a one-time on-volume snapshot, so keep independent backups. If the portal fails to start, check Railway storage and logs before making any changes. Leave existing data in place.
 
 ## Original household
 
 - Keep FRAME_DIR, FRAME_PASSWORD, FAMILY, TELNYX_NUMBER, TELNYX_PUBLIC_KEY, the Railway public domain and Telnyx profile unchanged. Keep a single replica and worker. Never commit personal data, access codes or personalized Roku ZIPs.
 - The first successful portal startup creates a private before-portal directory in FRAME_DIR containing a checked SQLite backup of family.sqlite and a copy of tv-token. A failure disables the portal while the original worker keeps running. The folder is on the same disk and is not disaster recovery. Keep separate Railway volume backups and protect the Railway variables.
-- The original TV keeps using /feed and /image, and GET /roku stays compatible. It cycles through the latest 100 photos. Older originals remain in the read-only dashboard archive. Monitor volume usage and capacity because the full archive now grows. Images already removed before this release cannot be restored by the update.
-- Sign in at /manage/ with the existing private FRAME_PASSWORD. This is organizer access. Never share this password with other families. Your protected household counts as one of five. Keep managing original sender names in FAMILY. New households use separate codes and cannot delete, revoke or reset the original family.
+- The original TV keeps using /feed and /image, and GET /roku stays compatible. It cycles through the latest 100 photos. Older originals remain in the dashboard archive. Monitor volume usage and capacity because the full archive now grows. Images already removed before this release cannot be restored by the update.
+- Sign in at /manage/ with the existing private FRAME_PASSWORD. This is organizer access. Never share this password with other families. Your protected household counts as one of five. The dashboard saves original sender changes as overrides to FAMILY. If the portal is disabled, the original FAMILY variable alone applies. New households use separate codes and cannot delete, revoke or reset the original family.
 - To disable the dashboard set FRAME_PORTAL=off and redeploy. The original app stays active and the extra households pause. Restore by removing the flag and redeploying. Do not revert to the old 100-photo pruning code after the archive grows. Do not overwrite the live database with the snapshot, which would lose later arrivals.
 
 ## Invite the next household
@@ -15,8 +21,8 @@ This build extends the original Railway service. Use the repository root Dockerf
 1. Obtain a different MMS-enabled number for each additional household. Confirm pricing first. Assign it to the existing Telnyx profile with the same /telnyx webhook. Do not replace the original number or change any existing variables.
 2. On /manage/ register the new number and household name. Give the household its own private code, displayed once, via a secure channel. Registration does not buy or configure a number.
 3. The household signs in at the same address, approves its own senders, then texts a test JPEG to its dedicated number. Refresh the web gallery to check delivery. A valid signed message must match the destination and approved sender. Only single-recipient messages are supported for additional families.
-4. New households can download a personalized Roku ZIP from the dashboard and install it on their own TV. Each download replaces that household's previous TV credential. Installing a developer channel replaces the developer slot. Do not install a pilot ZIP on the original TV.
-5. Confirm separation with one other household before adding the remaining three. A shared sender can be approved differently in each gallery. Storage for new households is under households-v2 on the existing volume. Additional households retain their latest 100 photos each.
+4. Download /manage/tv.zip and install it intact using the Roku developer installer. This replaces the sideloaded channel. The ZIP contains the public server address and no credentials. Open it, scan the QR or enter the eight digits at /manage/, sign in with the family code and confirm the matching TV. The administrator can pair the original household via My family. Only approve codes on a TV you control.
+5. Confirm separation with one other household before adding the remaining three. A shared sender can be approved differently in each gallery. Storage for new households is under households-v2 on the existing volume. All galleries keep their archive. Monitor disk space as photos accumulate.
 
 ## Operational boundaries
 
@@ -24,9 +30,9 @@ The new households use revocable codes and read-only TV credentials. Sign out af
 
 Run Python 3.12 with dependencies from requirements.txt. From the repository root run `python -m unittest -v test_upgrade`, then from pilot/ run `python -m unittest -v`. Tests use temporary data and simulated messages.
 
-## Roku 2.2
+## Roku 2.3
 
-The original household downloads FamilyFrame-2.2.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Additional households use their own portal download, which replaces only their household's TV credential.
+The original household downloads FamilyFrame-2.3.zip from /roku using the existing family login. Keep the ZIP private. Upload it intact through the TV's local developer installer and choose Replace or Install. Do not delete the Railway volume or reset access. The old installation keeps working with /feed and /image. The fallback /roku?classic=true builds the original TV package with the same token and server. Additional households use their own portal download, which replaces only their household's TV credential.
 
 Press Up to open the settings panel. Use Up and Down for the row and Left and Right for values. OK saves settings to that Roku, Back cancels. Down outside the menu recalls captions. OK or Play pauses, Left and Right browse. Settings include seven frame styles, three surrounds, three caption settings plus manual recall, and slide times of 10, 15, 30 and 60 seconds.
 
@@ -36,4 +42,4 @@ On supported TVs, select Family Frame under Settings > Theme > Screensavers. Pre
 
 Smart fit preserves the whole photo unless less than 9% would be cropped. Whole photo never crops. Fill and crop is explicit center cropping. Pair portraits groups consecutive portrait candidates in the latest 100 pictures, keeping intervening landscapes as individual slides. A leftover portrait is shown by itself. Captions fade after four seconds by default.
 
-The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.2 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.
+The authenticated /slides and /slide/{id} endpoints compute the slideshow without editing the photos table. Rendered JPEGs are cached in bounded memory. These endpoints also exist within /manage for additional households. The classic ZIP remains in channel.zip. Version 2.3 is generated from pilot/roku for both download routes. Run python -m unittest -v from this root and again inside pilot/.

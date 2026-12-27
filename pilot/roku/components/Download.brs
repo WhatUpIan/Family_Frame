@@ -30,6 +30,7 @@ sub download()
                         if type(data.photos) = "roArray"
                             result.ok = true
                             result.photos = data.photos
+                            result.style = data.style
                         end if
                     end if
                 else
