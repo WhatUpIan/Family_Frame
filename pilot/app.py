@@ -233,6 +233,12 @@ def build(original=None, storage=None, password=None):
             senders = db.execute("SELECT name,number FROM senders WHERE home=? ORDER BY name", (home,))
             return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders]}
 
+    @app.post("/inventory/check")
+    def check_inventory(_=operator):
+        candidates = inventory.discover(domain)
+        with registry() as db:
+            return {"eligible":len(candidates),"available":len(inventory.available(db,reserved,candidates))}
+
     @app.put("/inventory")
     def reserve(body: Spare, _=operator):
         number = body.number

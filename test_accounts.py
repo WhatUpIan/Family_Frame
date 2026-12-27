@@ -75,11 +75,28 @@ class Upgrade24(unittest.TestCase):
             return httpx.Response(200,json={"data":data},request=httpx.Request("GET",url))
         body = {"name":"Oak","source":"telnyx"}
         with patch.dict(os.environ,env),patch.object(inventory.httpx.Client,"get",side_effect=get):
+            check = self.c.post("inventory/check",headers=self.admin)
+            self.assertEqual(check.json(),{"eligible":2,"available":1})
+            self.assertEqual(self.c.post("inventory/check").status_code,401)
+            self.assertEqual(len(self.c.request("GET","account",headers=self.admin).json()["homes"]),1)
             r = self.c.post("homes",headers=self.admin,json=body)
             self.assertEqual(r.json()["number"],self.f.other)
             self.assertEqual(self.c.post("homes",headers=self.admin,json=body).status_code,409)
         with patch.dict(os.environ,env),patch.object(inventory.httpx.Client,"get",side_effect=httpx.TimeoutException("offline")):
             self.assertEqual(self.c.post("homes",headers=self.admin,json=body).status_code,502)
+
+    def test_connection_errors(self):
+        env = dict(TELNYX_API_KEY="secret-test-value",TELNYX_MESSAGING_PROFILE_ID="test")
+        with patch.dict(os.environ,env):
+            for status in (401,403,404,429,503):
+                response = httpx.Response(status,text="secret-test-value",request=httpx.Request("GET","https://example.org"))
+                with patch.object(inventory.httpx.Client,"get",return_value=response):
+                    r = self.c.post("inventory/check",headers=self.admin)
+                    self.assertEqual(r.status_code,502)
+                    self.assertIn("HTTP "+str(status),r.text)
+                    self.assertNotIn("secret-test-value",r.text)
+            with patch.dict(os.environ,TELNYX_API_KEY="Bearer secret-test-value"):
+                self.assertEqual(self.c.post("inventory/check",headers=self.admin).status_code,409)
 
     def test_snapshot_with_existing_household(self):
         from pilot.media import Gallery

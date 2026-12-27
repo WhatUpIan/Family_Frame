@@ -68,6 +68,8 @@
 <p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
 </div></div>
 <details id="inventory" class="panel pad" hidden><summary id="poolTitle">Spare numbers</summary>
+<button type="button" id="testTelnyx">Test Telnyx connection</button>
+<p id="telnyxResult" role="status" aria-live="polite"></p>
 <p>Reserve only unused US MMS numbers you own and have connected to the Family Frame Telnyx profile. Enrollment assigns one per family. Removing a spare here leaves it in Telnyx.</p>
 <form id="reserve"><label>Spare Telnyx number<input type="tel" id="spare" required placeholder="+1 202 555 0100"></label><button>Reserve number</button></form>
 <div id="pool"></div><p id="provider" class="hint"></p></details>

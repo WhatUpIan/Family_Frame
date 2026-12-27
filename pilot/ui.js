@@ -299,7 +299,7 @@ function setupFlow(a){
       row.append(node('b',n),button('Remove',async()=>{await api('/inventory','DELETE',{number:n});await refresh()}));
       $('pool').append(row);
     }
-    $('provider').textContent=a.telnyx?'Telnyx discovery configured. Eligibility is checked at enrollment.':'Optional live discovery needs TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID in Railway. Reserved numbers work without API credentials.';
+    $('provider').textContent=a.telnyx?'Both Railway variables are present. Test the connection before enrolling.':'Optional live discovery needs TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID in Railway. Reserved numbers work without API credentials.';
     return;
   }
   $('phoneRow').hidden=$('phone').disabled=false;
@@ -334,4 +334,16 @@ $('reserve').onsubmit=action(async()=>{
   await api('/inventory','PUT',{number:n});
   $('reserve').reset();
   await refresh();
+});
+
+$('testTelnyx').onclick=action(async()=>{
+  const status=$('telnyxResult');
+  status.textContent='Checking the messaging profile and MMS numbers…';
+  try {
+    const data=await api('/inventory/check','POST');
+    status.textContent='Connected. Eligible US MMS numbers: '+data.eligible+
+      '. Available for new families: '+data.available+'. Your current number and enrolled families are excluded from availability.';
+  } catch(e) {
+    status.textContent=e.message;
+  }
 });
