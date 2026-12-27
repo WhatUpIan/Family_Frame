@@ -39,16 +39,16 @@ def protect(root, token):
             shutil.rmtree(stage)
 
 
-def snapshot23(root, token):
-    target = root / "before-2.3"
+def snapshot(root, token, version):
+    target = root / ("before-"+version)
     if target.is_dir():
         if not (target / "complete").is_file():
-            raise RuntimeError("Incomplete 2.3 snapshot")
+            raise RuntimeError("Incomplete snapshot")
         return
     sources = [root / "family.sqlite", *(root / "households-v2").rglob("*.sqlite")]
     if shutil.disk_usage(root).free < sum(s.stat().st_size for s in sources) + 64 * 1024**2:
         raise RuntimeError("Insufficient snapshot space")
-    stage = Path(tempfile.mkdtemp(prefix=".snapshot23-", dir=root))
+    stage = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=root))
     try:
         for source in sources:
             path = stage / source.relative_to(root)
@@ -58,7 +58,7 @@ def snapshot23(root, token):
                 src.backup(dest)
                 if dest.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                     raise RuntimeError("Snapshot integrity check failed")
-                for table in ("photos","inbox","homes","senders"):
+                for table in ("photos","inbox","homes","senders","removed","devices"):
                     if src.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
                         sql = "SELECT count(*) FROM " + table
                         if src.execute(sql).fetchone() != dest.execute(sql).fetchone():
@@ -81,7 +81,7 @@ def attach(app, root, password):
         root = root.resolve()
         original = app.state.gallery
         protect(root, original.config["token"])
-        snapshot23(root, original.config["token"])
+        snapshot(root, original.config["token"], "2.4")
         directory = root / "households-v2"
         directory.mkdir(mode=0o700, exist_ok=True)
         portal = build(original=original, storage=directory, password=password)

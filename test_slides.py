@@ -33,12 +33,12 @@ class Slides(unittest.TestCase):
                 self.assertIsNone(z.testzip())
                 self.assertIn("major_version="+version,z.read("manifest").decode())
                 if version=="2":
-                    self.assertIn("minor_version=3",z.read("manifest").decode())
+                    self.assertIn("minor_version=4",z.read("manifest").decode())
                     self.assertIn("screensaver_title=Family Frame",z.read("manifest").decode())
                     source = z.read("source/main.brs").decode()
                     self.assertIn("sub RunScreenSaver()",source)
                     self.assertIn("sub Main()",source)
-                    self.assertIn("2.3.zip",r.headers["Content-Disposition"])
+                    self.assertIn("2.4.zip",r.headers["Content-Disposition"])
                 for n in z.namelist():
                     if n.endswith(".xml"):
                         ElementTree.fromstring(z.read(n))

@@ -16,7 +16,7 @@ SIZE = (1920, 1080)
 FRAMES = ("none", "white", "oak", "walnut", "gold", "instant", "holiday")
 LAYOUTS = ("smart", "fit", "fill", "pair")
 BACKGROUNDS = ("blur", "linen", "black")
-VERSION = "2.3"
+VERSION = "2.4"
 _lock = threading.Lock()
 _cache = OrderedDict()
 

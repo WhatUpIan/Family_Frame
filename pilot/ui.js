@@ -1,9 +1,9 @@
 const $ = id => document.getElementById(id);
-let token = '', admin = false, mine = false, operator = false;
+let loginMode='family', profile={}, admin = false, mine = false, operator = false;
 const scanned = /^#pair=([0-9]{8})$/.exec(location.hash);
 if (scanned) {
   $('digits').value = scanned[1];
-  $('welcome').textContent = 'Sign in to connect the TV showing '+scanned[1]+'. You’ll confirm before sharing photos.';
+  $('welcome').textContent = 'Sign in with your password or invitation first. We saved the 8-digit TV code for the next step.';
   history.replaceState(null,'',location.pathname);
 }
 const choices = {
@@ -30,17 +30,18 @@ function action(fn) {
   return async event => {
     event.preventDefault();
     $('error').hidden = true;
-    const button = event.currentTarget;
+    const button = event.submitter || event.currentTarget;
+    if(button.disabled)return;
     button.disabled = true;
     try { await fn(); } catch(e) { error(e); } finally { button.disabled = false; }
   };
 }
 async function api(path, method='GET', data, binary=false) {
-  const result = await fetch("."+path, {method, headers: {Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const result = await fetch("."+path, {method, headers: {'X-Frame':'portal','Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
-    throw new Error(result.status===401 ? 'Access code invalid or expired. Sign in again.' :
-      result.status===422 ? 'Check the name and US phone number.' : typeof detail==='string' ? detail : 'Request failed. Try again.');
+    throw new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
+      result.status===422 ? 'Check your entries and try again.' : typeof detail==='string' ? detail : 'Request failed. Try again.');
   }
   return binary ? result.blob() : result.json();
 }
@@ -56,6 +57,8 @@ function button(text,fn) {
   return el;
 }
 function invite(data) {
+  $('inviteTitle').textContent=data.number?'Family enrolled · '+data.number:'New family invitation';
+  $('instructions').textContent='Share the invitation privately. It stops working once they create an email login.';
   $('newcode').textContent=data.code;
   $('invite').hidden=false;
   window.scrollTo(0,0);
@@ -103,6 +106,7 @@ async function refresh(){
     }
   }
   admin=a.role==='admin';
+  setupFlow(a);
   $('switcher').hidden=!operator;
   $('mine').className=admin?'plain':'';
   $('organize').className=admin?'':'plain';
@@ -127,7 +131,7 @@ async function refresh(){
   $('namelabel').textContent=admin?'Household name':'Display name';
   $('phonelabel').textContent=admin?'Dedicated pilot MMS number':'Mobile number';
   $('note').textContent=admin?'Assign a new Telnyx number on the pilot profile. Leave your original number on its existing profile.':'Use the same number again to update a display name.';
-  $('submit').textContent=admin?'Create access code':'Save sender';
+  $('submit').textContent=admin?'Enroll family':'Save sender';
   $('add').hidden=admin && a.homes.length>=a.limit;
   $('full').hidden=!$('add').hidden;
   $('note').hidden=$('add').hidden;
@@ -135,7 +139,7 @@ async function refresh(){
   $('tv').hidden=admin;
   $('gallery').hidden=admin;
   if(admin) clearPhotos();
-  if(a.original) $('note').textContent='Use a different Telnyx number for each additional household on the same messaging profile.';
+  if(admin) changeSource();
   $('list').replaceChildren();
   for(const entry of admin?a.homes:a.senders){
     const row=node('div',null,'row'), info=node('div');
@@ -144,11 +148,11 @@ async function refresh(){
       node('span',(entry.size/1048576).toFixed(1)+' MB · '+entry.queued+' pending'+(entry.issued?' · Legacy access':'' )));
     row.append(info);
     if(entry.id==='original') row.append(button('Family code',async()=>{
-      if(confirm('Issue a new family-only login? This replaces any previous family-only code. Your administrator password and connected TVs will stay the same.')) invite(await api('/family-code','POST'));
+      if(confirm('Issue a new family-only login? This resets the family-only password and signs out those users. Your administrator password and connected TVs will stay the same.')) invite(await api('/family-code','POST'));
     }));
     else row.append(button(admin?'Reset access':'Remove',async()=>{
       if(admin){
-        if(!confirm('Replace the household code and revoke TV access for '+entry.name+'?')) return;
+        if(!confirm('Reset login, sign out users and revoke TV access for '+entry.name+'?')) return;
         invite(await api('/homes/'+entry.id+'/reset','POST'));
       } else {
         if(!confirm('Stop accepting new photos from '+entry.name+'?'))return;
@@ -161,20 +165,64 @@ async function refresh(){
   if(!$('list').children.length) $('list').textContent=admin?'Add your first pilot household.':'Add the people who can send photos.';
   if(!admin)await photos();
 }
-$('signin').onsubmit=action(async()=>{
-  token=$('code').value.trim();
-  $('code').value='';
+function mode(next) {
+  loginMode=next;
+  const family=next==='family', reset=next==='reset';
+  $('mailLabel').hidden=family;
+  $('mail').required=!family;
+  $('help').hidden=$('keyLabel').hidden=!reset;
+  $('key').required=reset;
+  $('code').value=$('key').value='';
+  $('code').autocomplete=reset?'new-password':'current-password';
+  $('passLabel').textContent=family?'Family password or invitation':reset?'New password · 12 characters or more':'Password';
+  $('mode').textContent=family?'Sign in with email':'Use family password or invitation';
+  $('enter').textContent=reset?'Reset password':'Sign in →';
+  $('forgot').hidden=reset;
+  $('welcome').hidden=reset;
+  $('error').hidden=true;
+  $('greeting').textContent=reset?'Recover login':scanned?'Connect your TV':'Welcome home.';
+}
+$('mode').onclick=()=>mode(loginMode==='family'?'email':'family');
+$('forgot').onclick=()=>mode('reset');
+function showKey(data){
+  $('backup').hidden=false;
+  $('recovery').textContent=data.recovery;
+  window.scrollTo(0,0);
+}
+$('secured').onclick=()=>{$('recovery').textContent='';$('backup').hidden=true};
+async function openPortal(){
+  profile=await api('/profile');
   await refresh();
+}
+$('signin').onsubmit=action(async()=>{
+  const body={password:$('code').value,remember:$('remember').checked};
+  if(loginMode==='family' && /^[0-9]{4} ?[0-9]{4}$/.test(body.password.trim()))throw new Error('That looks like a TV code. Enter your password or invitation here. We’ll confirm the TV next.');
+  if(loginMode!=='family')body.email=$('mail').value;
+  if(loginMode==='reset'){
+    body.key=$('key').value;
+    showKey(await api('/recover','POST',body));
+  }else await api('/login','POST',body);
+  $('signin').reset();
+  await openPortal();
 });
-$('exit').onclick=()=>location.reload();
+$('register').onsubmit=action(async()=>{
+  showKey(await api('/register','POST',{email:$('email').value,password:$('password').value,remember:$('trust').checked}));
+  $('register').reset();
+  await openPortal();
+});
+$('exit').onclick=action(async()=>{await api('/logout','POST');location.replace(location.pathname)});
 $('dismiss').onclick=()=>{$('invite').hidden=true;$('newcode').textContent='';};
-$('copy').onclick=action(async()=>{await navigator.clipboard.writeText($('newcode').textContent);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy code',1500)});
+$('copy').onclick=action(async()=>{await navigator.clipboard.writeText('Join Family Frame at '+location.origin+location.pathname+' and enter this private invitation in the family password field: '+$('newcode').textContent);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy invitation',1500)});
 $('add').onsubmit=action(async()=>{
   let number=$('phone').value.replace(/[ ().-]/g,'');
   if(/^\d{10}$/.test(number))number='+1'+number;
   if(/^1\d{10}$/.test(number))number='+'+number;
   const data={name:$('name').value.trim(),number};
-  if(admin) invite(await api('/homes','POST',data));
+  if(admin){
+    data.source=$('source').value;
+    if(data.source!=='manual')delete data.number;
+    invite(await api('/homes','POST',data));
+  }
   else await api('/senders','PUT',data);
   $('add').reset();await refresh();
 });
@@ -225,4 +273,65 @@ $('preferences').onsubmit=action(async()=>{
   const settings=Object.fromEntries(Object.keys(choices).map(k=>[k,$(k).selectedIndex]));
   await api('/style','PUT',settings);
   $('saved').textContent='Saved. Paired TVs will pick this up on their next refresh.';
+});
+
+function changeSource(){
+  const method=$('source').value;
+  $('phoneRow').hidden=$('phone').disabled=method!=='manual';
+  $('note').textContent=method==='manual'?'Enter an unused MMS number assigned to your Family Frame profile. Add spares below for automatic assignment.':method==='pool'?'The next available spare will be assigned automatically.':'Use a dedicated profile. Any unused eligible number there may be assigned. No numbers will be purchased.';
+}
+$('source').onchange=changeSource;
+function setupFlow(a){
+  $('signup').hidden=!!profile.email;
+  if(scanned && !admin && $('digits').value) $('connect').parentNode.insertBefore($('connect'),$('guide'));
+  $('accountHelp').textContent=operator?'This login has administrator access. Keep it private.':'Save a login and recovery key. Your original invitation will then expire.';
+  $('inventory').hidden=$('assignment').hidden=!admin;
+  $('guide').hidden=true;
+  if(admin){
+    $('source').replaceChildren();
+    if(a.spares.length)$('source').add(new Option('Automatic · '+a.spares.length+' reserved','pool'));
+    if(a.telnyx)$('source').add(new Option('Automatic · Telnyx profile','telnyx'));
+    $('source').add(new Option('Enter a number manually','manual'));
+    $('poolTitle').textContent='Spare Telnyx numbers · '+a.spares.length;
+    $('pool').replaceChildren();
+    for(const n of a.spares){
+      const row=node('div',null,'row');
+      row.append(node('b',n),button('Remove',async()=>{await api('/inventory','DELETE',{number:n});await refresh()}));
+      $('pool').append(row);
+    }
+    $('provider').textContent=a.telnyx?'Telnyx discovery configured. Eligibility is checked at enrollment.':'Optional live discovery needs TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID in Railway. Reserved numbers work without API credentials.';
+    return;
+  }
+  $('phoneRow').hidden=$('phone').disabled=false;
+  if(a.protected && a.photos && a.devices.length)return;
+  const steps=[
+    [!!profile.email,'Create a login','Save your email, password and recovery key.','signup'],
+    [a.senders.length>0,'Add a sender','Enter your personal mobile number.','add'],
+    [a.photos>0,'Send a picture','Text a photo to '+a.number+' and check for it here.','gallery'],
+    [a.devices.length>0,'Connect a TV','Install the ZIP on Roku, scan the QR and confirm the digits.',scanned?'connect':'tv']
+  ];
+  const count=steps.filter(s=>s[0]).length;
+  $('guide').hidden=count===steps.length;
+  $('progress').textContent=count+' of 4 complete';
+  $('steps').replaceChildren();
+  steps.forEach(([done,title,description,id],i)=>{
+    const box=node('div',null,done?'done':'todo');
+    box.append(node('b',(done?'✓ ':i+1+'. ')+title));
+    if(!done)box.append(node('p',description),button(id==='gallery'?'Check photos':'Continue →',async()=>{
+      if(id==='gallery')await refresh();
+      if(id==='signup')$('signup').open=true;
+      $(id).scrollIntoView({block:'center'});
+    }));
+    $('steps').append(box);
+  });
+}
+if(scanned)$('greeting').textContent='Connect your TV';
+openPortal().catch(()=>{$('login').hidden=false});
+$('reserve').onsubmit=action(async()=>{
+  let n=$('spare').value.replace(/[ ().-]/g,'');
+  if(/^\d{10}$/.test(n))n='+1'+n;
+  if(/^1\d{10}$/.test(n))n='+'+n;
+  await api('/inventory','PUT',{number:n});
+  $('reserve').reset();
+  await refresh();
 });

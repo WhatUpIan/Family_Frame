@@ -20,10 +20,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides, pairing
+    from . import slides, pairing, accounts, inventory
 else:
     from media import Gallery, LOG
-    import slides, pairing
+    import slides, pairing, accounts, inventory
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -37,6 +37,16 @@ def digest(value):
 class Contact(BaseModel):
     name: str = Field(min_length=1, max_length=32)
     number: str = Field(pattern=PHONE)
+
+
+class Spare(BaseModel):
+    number: str = Field(pattern=PHONE)
+
+
+class Enrollment(BaseModel):
+    name: str = Field(min_length=1,max_length=32)
+    number: str | None = Field(default=None,pattern=PHONE)
+    source: str = Field(default="manual",pattern="^(manual|pool|telnyx)$")
 
 
 def build(original=None, storage=None, password=None):
@@ -78,6 +88,7 @@ def build(original=None, storage=None, password=None):
             PRIMARY KEY(home,number));
         """)
         pairing.setup(db)
+        accounts.setup(db, admin)
         if original:
             family = original.config["family"]
             for number, name in db.execute("SELECT number,name FROM overrides"):
@@ -146,26 +157,32 @@ def build(original=None, storage=None, password=None):
     @app.get("/health")
     def health():
         return {"ok": True, "edition": slides.VERSION,
-                "snapshot_complete": bool(original and (root.parent / "before-2.3" / "complete").is_file())}
+                "snapshot_complete": bool(original and (root.parent / "before-2.4" / "complete").is_file())}
 
-    def identity(request: Request):
-        auth = request.headers.get("authorization", "")
-        if not auth.startswith("Bearer "):
-            raise HTTPException(401)
-        value = auth[7:]
+    def resolve(value, db):
         if secrets.compare_digest(value.encode(), admin):
             return "admin", None
         hashed = digest(value)
-        with registry() as db:
-            if original and db.execute("SELECT 1 FROM original_owner WHERE owner=?", (hashed,)).fetchone():
-                return "owner", "original"
-            device = db.execute("SELECT home FROM devices WHERE token=?", (hashed,)).fetchone()
-            if device:
-                return "tv", device[0]
-            row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed, hashed)).fetchone()
+        if original and db.execute("SELECT 1 FROM original_owner WHERE owner=?", (hashed,)).fetchone():
+            return "owner", "original"
+        device = db.execute("SELECT home FROM devices WHERE token=?", (hashed,)).fetchone()
+        if device:
+            return "tv", device[0]
+        row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed,hashed)).fetchone()
         if not row:
             raise HTTPException(401)
         return ("owner" if hashed == row["owner"] else "tv"), row["id"]
+
+    def identity(request: Request):
+        auth = request.headers.get("authorization","")
+        with registry() as db:
+            if auth.startswith("Bearer "):
+                return resolve(auth[7:],db)
+            if request.headers.get("x-frame")=="portal" and request.cookies.get("ff24"):
+                return accounts.session(db,request,digest)
+        raise HTTPException(401)
+
+    accounts.mount(app,registry,identity,resolve,digest,prefix)
 
     def require(*roles):
         def check(user=Depends(identity)):
@@ -204,7 +221,8 @@ def build(original=None, storage=None, password=None):
                 for entry in homes:
                     entry.update(stats(entry["id"]))
                     entry["paired"] = len(pairing.devices(db, entry["id"]))
-                return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original)}
+                return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original),
+                        "spares":inventory.available(db,reserved),"telnyx":inventory.configured()}
             if role != "owner":
                 raise HTTPException(403)
             extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home))
@@ -215,25 +233,56 @@ def build(original=None, storage=None, password=None):
             senders = db.execute("SELECT name,number FROM senders WHERE home=? ORDER BY name", (home,))
             return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders]}
 
+    @app.put("/inventory")
+    def reserve(body: Spare, _=operator):
+        number = body.number
+        if not re.fullmatch(PHONE,number):
+            raise HTTPException(400,"Use a US number with +1.")
+        with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not inventory.available(db,reserved,[number]):
+                raise HTTPException(409,"This number is already assigned.")
+            db.execute("INSERT OR IGNORE INTO spare_numbers VALUES(?)",(number,))
+        return {"ok":True}
+
+    @app.delete("/inventory")
+    def unreserve(body: Spare, _=operator):
+        number = body.number
+        with registry() as db:
+            db.execute("DELETE FROM spare_numbers WHERE number=?",(number,))
+        return {"ok":True}
+
     @app.post("/homes")
-    def enroll(contact: Contact, _=operator):
+    def enroll(contact: Enrollment, _=operator):
         if not contact.name.strip():
-            raise HTTPException(400, "Enter a household name")
-        if contact.number == reserved:
-            raise HTTPException(409, "This number is reserved for the original family")
+            raise HTTPException(400,"Enter a household name")
+        candidates = None
+        if contact.source == "telnyx":
+            if not inventory.configured():
+                raise HTTPException(409,"Connect Telnyx or add spare numbers first.")
+            candidates = inventory.discover(domain)
+        if contact.source == "manual" and (not contact.number or contact.number == reserved):
+            raise HTTPException(409,"Enter a dedicated, unassigned number.")
         home, token = secrets.token_hex(16), secrets.token_urlsafe(32)
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT count(*) FROM homes").fetchone()[0] >= MAX_HOMES - int(bool(original)):
                 raise HTTPException(409, "All five households are enrolled")
+            number = contact.number
+            if contact.source != "manual":
+                free = inventory.available(db,reserved,candidates)
+                if not free:
+                    raise HTTPException(409,"No unused MMS numbers available. Add a spare first.")
+                number = free[0]
+            db.execute("DELETE FROM spare_numbers WHERE number=?", (number,))
             try:
                 db.execute("INSERT INTO homes VALUES(?,?,?,?,NULL)",
-                           (home, contact.name.strip(), contact.number, digest(token)))
+                           (home, contact.name.strip(), number, digest(token)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "This number already belongs to a household")
             (root / home).mkdir(mode=0o700)
             galleries[home] = Gallery(root / home)
-        return {"code": token}
+        return {"code": token,"number":number}
 
     @app.post("/homes/{home}/reset")
     def reset(home: str, _=operator):
@@ -241,6 +290,7 @@ def build(original=None, storage=None, password=None):
         with registry() as db:
             if not db.execute("UPDATE homes SET owner=?, tv=NULL WHERE id=?", (digest(token), home)).rowcount:
                 raise HTTPException(404)
+            accounts.forget(db,home)
             pairing.disconnect(db, home)
         return {"code": token}
 
@@ -249,6 +299,8 @@ def build(original=None, storage=None, password=None):
         def family_code(_=operator):
             token = secrets.token_urlsafe(32)
             with registry() as db:
+                db.execute("BEGIN IMMEDIATE")
+                accounts.forget(db,"original")
                 db.execute("INSERT OR REPLACE INTO original_owner VALUES(1,?)", (digest(token),))
             return {"code": token}
 
