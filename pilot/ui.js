@@ -15,7 +15,7 @@ function action(fn) {
   };
 }
 async function api(path, method='GET', data, binary=false) {
-  const result = await fetch(path, {method, headers: {Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const result = await fetch("."+path, {method, headers: {Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
     throw new Error(result.status===401 ? 'Access code invalid or expired. Sign in again.' :
@@ -44,14 +44,15 @@ function clearPhotos(){
   $('photos').replaceChildren();
 }
 async function photos(){
-  const {photos}=await api('/feed');
+  const {photos}=await api(admin?'/archive':'/feed');
   clearPhotos();
   if(!photos.length) $('photos').textContent='No pictures yet. An approved sender can text a photo to the number above.';
   for(const pic of photos){
     const area=node('article',null,'panel');
     const img=node('img');
     img.alt=pic.caption || 'Photo from '+pic.sender;
-    area.append(img,node('b',pic.sender),node('p',pic.caption),button('Delete', async()=>{
+    area.append(img,node('b',pic.sender),node('p',pic.caption));
+    if(!admin) area.append(button('Delete', async()=>{
       if(confirm('Delete this photo from your gallery?')){
         await api('/image/'+pic.id,'DELETE');
         await refresh();
@@ -67,7 +68,7 @@ const observer=new IntersectionObserver(entries=>entries.forEach(async entry=>{
   const img=entry.target;
   observer.unobserve(img);
   try {
-    const blob=await api('/image/'+img.dataset.id,'GET',undefined,true);
+    const blob=await api((admin?'/archive/':'/image/')+img.dataset.id,'GET',undefined,true);
     if(img.isConnected) img.src=URL.createObjectURL(blob);
   }catch{img.alt='Photo unavailable. Refresh to try again.'}
 }));
@@ -90,7 +91,10 @@ async function refresh(){
   $('full').hidden=!$('add').hidden;
   $('note').hidden=$('add').hidden;
   if(admin) $('ready').textContent=a.homes.filter(h=>h.approved && h.issued).length+' of '+a.homes.length+' households have an approved sender and a TV package.';
-  $('tv').hidden=$('gallery').hidden=admin;
+  $('tv').hidden=admin;
+  $('gallery').hidden=admin&&!a.original;
+  $('gallery').querySelector('h2').textContent=admin?'My family’s archive':'Photos';
+  if(a.original) $('note').textContent='Keep your existing number. Use a different Telnyx number for each additional household on the same messaging profile.';
   $('revoke').hidden=!issued;
   $('issued').textContent=issued?'A TV package has been issued.':'No TV package issued.';
   $('list').replaceChildren();
@@ -98,7 +102,9 @@ async function refresh(){
     const row=node('div',null,'row'), info=node('div');
     info.append(node('b',entry.name),node('span',entry.number));
     if(admin) info.append(node('span',entry.approved+' approved · '+(entry.issued?'TV package issued':'Awaiting TV package')));
-    row.append(info,button(admin?'Reset access':'Remove',async()=>{
+    row.append(info);
+    if(entry.id==='original') row.append(node('span','Protected'));
+    else row.append(button(admin?'Reset access':'Remove',async()=>{
       if(admin){
         if(!confirm('Replace the household code and revoke TV access for '+entry.name+'?')) return;
         invite(await api('/homes/'+entry.id+'/reset','POST'));
@@ -111,7 +117,7 @@ async function refresh(){
     $('list').append(row);
   }
   if(!$('list').children.length) $('list').textContent=admin?'Add your first pilot household.':'Add the people who can send photos.';
-  if(!admin)await photos();
+  if(!admin||a.original)await photos();
 }
 $('signin').onsubmit=action(async()=>{
   token=$('code').value.trim();

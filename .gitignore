@@ -1,0 +1,7 @@
+__pycache__/
+.env*
+*.sqlite*
+tv-token
+before-portal/
+households-v2/
+FamilyFrame*.zip

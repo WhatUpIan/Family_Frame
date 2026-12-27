@@ -39,6 +39,10 @@ def build():
     if not root.is_dir():
         raise ValueError("Mount the persistent volume at FRAME_DIR")
     path = root / "tv-token"
+    if not path.exists() and (root / "family.sqlite").exists():
+        raise RuntimeError("Original TV credential missing. Check the volume before starting.")
+    if path.exists() and not (root / "family.sqlite").exists():
+        raise RuntimeError("Original gallery missing. Check the volume before starting.")
     if not path.exists():
         with path.open("x") as f:
             f.write(secrets.token_urlsafe(36))
@@ -67,6 +71,8 @@ def build():
         return Response(archive.getvalue(), media_type="application/zip", headers={
             "Cache-Control":"private, no-store",
             "Content-Disposition":'attachment; filename="FamilyFrame-Live.zip"'})
+    from upgrade import attach
+    attach(app, root, password)
     return app
 
 

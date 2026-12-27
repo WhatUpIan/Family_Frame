@@ -20,7 +20,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from media import Gallery, LOG
+if __package__:
+    from .media import Gallery, LOG
+else:
+    from media import Gallery, LOG
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -36,16 +39,24 @@ class Contact(BaseModel):
     number: str = Field(pattern=PHONE)
 
 
-def build():
-    if any(k in os.environ for k in ("FRAME_DIR", "FRAME_PASSWORD", "TELNYX_NUMBER", "FAMILY")):
-        raise RuntimeError("Use a separate pilot service. Legacy configuration detected.")
-    root = Path(os.environ["PILOT_DIR"]).resolve()
-    if not root.is_dir() or root == Path("/data") or (root / "family.sqlite").exists():
-        raise RuntimeError("Mount a dedicated directory for the pilot")
-    admin = os.environ["PILOT_ADMIN"].strip()
-    if len(admin) < 32 or not admin.isascii():
-        raise RuntimeError("Set a random 32+ character pilot admin credential")
-    key = Ed25519PublicKey.from_public_bytes(base64.b64decode(os.environ["PILOT_PUBLIC_KEY"].strip(), validate=True))
+def build(original=None, storage=None, password=None):
+    if original is not None:
+        root = storage
+        admin = password
+        key = original.key
+        prefix = "/manage"
+    else:
+        if any(k in os.environ for k in ("FRAME_DIR", "FRAME_PASSWORD", "TELNYX_NUMBER", "FAMILY")):
+            raise RuntimeError("Use the repository root for an existing household")
+        root = Path(os.environ["PILOT_DIR"]).resolve()
+        if not root.is_dir() or root == Path("/data") or (root / "family.sqlite").exists():
+            raise RuntimeError("Mount a dedicated test directory")
+        admin = os.environ["PILOT_ADMIN"].strip().encode()
+        if len(admin) < 32 or not admin.isascii():
+            raise RuntimeError("Set a random 32+ character pilot admin credential")
+        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(os.environ["PILOT_PUBLIC_KEY"].strip(), validate=True))
+        prefix = ""
+    reserved = original.config["number"] if original else None
     domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
     if domain and not re.fullmatch(r"[a-zA-Z0-9.-]+", domain):
         raise RuntimeError("Invalid Railway domain")
@@ -124,7 +135,7 @@ def build():
         if not auth.startswith("Bearer "):
             raise HTTPException(401)
         value = auth[7:]
-        if secrets.compare_digest(value.encode(), admin.encode()):
+        if secrets.compare_digest(value.encode(), admin):
             return "admin", None
         hashed = digest(value)
         with registry() as db:
@@ -152,7 +163,11 @@ def build():
                 rows = db.execute("""SELECT id,name,number,tv IS NOT NULL AS issued,
                                   (SELECT count(*) FROM senders WHERE home=homes.id) AS approved
                                   FROM homes ORDER BY rowid""")
-                return {"role": role, "homes": [dict(r) for r in rows], "limit": MAX_HOMES}
+                homes = [dict(r) for r in rows]
+                if original:
+                    homes.insert(0, dict(id="original", name="My family", number=reserved,
+                                         issued=True, approved=len(original.config["family"])))
+                return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original)}
             if role != "owner":
                 raise HTTPException(403)
             row = db.execute("SELECT name,number,tv IS NOT NULL AS issued FROM homes WHERE id=?", (home,)).fetchone()
@@ -163,10 +178,12 @@ def build():
     def enroll(contact: Contact, _=operator):
         if not contact.name.strip():
             raise HTTPException(400, "Enter a household name")
+        if contact.number == reserved:
+            raise HTTPException(409, "This number is reserved for the original family")
         home, token = secrets.token_hex(16), secrets.token_urlsafe(32)
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT count(*) FROM homes").fetchone()[0] >= MAX_HOMES:
+            if db.execute("SELECT count(*) FROM homes").fetchone()[0] >= MAX_HOMES - int(bool(original)):
                 raise HTTPException(409, "All five households are enrolled")
             try:
                 db.execute("INSERT INTO homes VALUES(?,?,?,?,NULL)",
@@ -198,6 +215,21 @@ def build():
         with registry() as db:
             db.execute("DELETE FROM senders WHERE home=? AND number=?", (home, contact.number))
         return {"ok": True}
+
+    if original:
+        @app.get("/archive")
+        def archive(_=operator):
+            with closing(original.connect()) as db:
+                rows = db.execute("SELECT id,sender,caption FROM photos ORDER BY rowid DESC")
+                return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
+
+        @app.get("/archive/{photo}")
+        def archived_image(photo: str, _=operator):
+            with closing(original.connect()) as db:
+                row = db.execute("SELECT jpeg FROM photos WHERE id=?", (photo,)).fetchone()
+                if not row:
+                    raise HTTPException(404)
+                return Response(row[0], media_type="image/jpeg")
 
     @app.get("/feed")
     def feed(home=reader):
@@ -238,7 +270,7 @@ def build():
                 for path in (HERE / "roku").rglob("*"):
                     if path.is_file() and (path.name == "manifest" or path.suffix in (".png", ".brs", ".xml")):
                         z.write(path, path.relative_to(HERE / "roku").as_posix())
-                z.writestr("config.json", json.dumps(dict(number=number, url="https://" + domain, token=token)))
+                z.writestr("config.json", json.dumps(dict(number=number, url="https://" + domain + prefix, token=token)))
             db.execute("UPDATE homes SET tv=? WHERE id=?", (digest(token), home))
         return Response(out.getvalue(), media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="FamilyFrame-Pilot.zip"'})
@@ -262,11 +294,15 @@ def build():
                 raise ValueError
         except (KeyError, ValueError, TypeError):
             raise HTTPException(400)
+        if to == reserved:
+            return
         with registry() as db:
             row = db.execute("""SELECT h.id,s.name FROM homes h JOIN senders s ON h.id=s.home
                                 WHERE h.number=? AND s.number=?""", (to, sender)).fetchone()
         if row:
             galleries[row["id"]].queue(p, row["name"])
+
+    app.state.route = route
 
     @app.post("/pilot/inbound", status_code=204)
     async def receive(request: Request):

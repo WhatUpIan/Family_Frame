@@ -126,7 +126,7 @@ class Gallery:
     def save(self, jpeg, sender, caption, job=None):
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO photos VALUES(?,?,?,?)", (secrets.token_hex(24), sender, caption, jpeg))
-            db.execute("DELETE FROM photos WHERE rowid NOT IN (SELECT rowid FROM photos ORDER BY rowid DESC LIMIT ?)", (KEEP,))
+            # Only limit the TV feed. Never prune the original household archive.
             if job is not None:
                 self.finish(db, job)
 
@@ -186,9 +186,16 @@ def create_app(directory=None, config=None):
     async def lifespan(app):
         thread = threading.Thread(target=gallery.worker, args=(stop,), daemon=True)
         thread.start()
-        yield
-        stop.set()
-        thread.join(2)
+        portal = getattr(app.state, "portal", None)
+        try:
+            if portal is None:
+                yield
+            else:
+                async with portal.router.lifespan_context(portal):
+                    yield
+        finally:
+            stop.set()
+            thread.join(2)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.gallery = gallery
@@ -204,8 +211,13 @@ def create_app(directory=None, config=None):
             body.extend(chunk)
             if len(body) > 256000:
                 raise HTTPException(413)
-        gallery.ingest(bytes(body), request.headers.get("telnyx-timestamp", ""),
-                       request.headers.get("telnyx-signature-ed25519", ""))
+        stamp = request.headers.get("telnyx-timestamp", "")
+        signature = request.headers.get("telnyx-signature-ed25519", "")
+        raw = bytes(body)
+        gallery.ingest(raw, stamp, signature)
+        portal = getattr(app.state, "portal", None)
+        if portal is not None:
+            portal.state.route(raw, stamp, signature)
 
     @app.get("/feed")
     def feed(request: Request, response: Response):
@@ -216,7 +228,7 @@ def create_app(directory=None, config=None):
         with closing(gallery.connect()) as db:
             return {"photos": [{"id": key, "sender": sender, "caption": caption}
                                for key, sender, caption in db.execute(
-                                   "SELECT id,sender,caption FROM photos ORDER BY rowid DESC")]}
+                                   "SELECT id,sender,caption FROM photos ORDER BY rowid DESC LIMIT ?", (KEEP,))]}
 
     @app.get("/image/{key}")
     def image(key: str, request: Request):
