@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="Download" extends="Task">
+  <interface>
+    <field id="config" type="assocarray" />
+    <field id="photoId" type="string" />
+    <field id="result" type="assocarray" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="Download.brs"/>
+</component>
