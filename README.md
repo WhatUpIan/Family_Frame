@@ -6,6 +6,8 @@ Framelee 3.1 runs on the existing Railway service with the repository root Docke
 
 Visit [Framelee](https://framelee.com/) for the sample slideshow, [Personal](https://framelee.com/personal), [Business](https://framelee.com/business), [device setup](https://framelee.com/devices), [access requests](https://framelee.com/access) and [help](https://framelee.com/help). The demo starts with sample images. Visitors can preview a local picture and caption in their browser or customize a sample promotion. These previews stay on the visitor’s device. Sign in at [the dashboard](https://framelee.com/manage/).
 
+Try the [public slide designer](https://framelee.com/designer) without a login. Start with eight examples or a blank slide, choose a template, edit your message and download a 1920 × 1080 PNG before leaving. Drafts stay in the browser. Invited Business owners can choose Upload artwork in their dashboard to put a saved image on a schedule.
+
 - Families can manage senders, upload from the web, organize albums, download selected photos, restore removed pictures, choose screen settings and preview slides.
 - Businesses can create printable cards, delegate reviews, schedule promotions and protect public screens. See the [Business guide](docs/business-tools.md).
 - Administrators can review access requests, follow up on support tickets, issue private links, check storage, review [monthly photo usage](docs/usage.md) and run a bounded database check. Keep a [verified independent backup](docs/backup-restore.md) and rehearse recovery before relying on the service for commercial use.

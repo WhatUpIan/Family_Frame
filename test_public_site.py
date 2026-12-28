@@ -42,7 +42,7 @@ class PublicSite(unittest.TestCase):
                      "request_id":secrets.token_hex(16)},**kw)
 
     def test_visit_all_static_paths(self):
-        pages = ("/","/personal","/business","/devices","/help","/access","/contact","/privacy","/terms","/plans")
+        pages = ("/","/personal","/business","/designer","/devices","/help","/access","/contact","/privacy","/terms","/plans")
         destinations=set()
         for url in pages:
             result=self.c.get(url,headers={"Accept":"text/html","Host":"untrusted.example"})
@@ -77,6 +77,28 @@ class PublicSite(unittest.TestCase):
         self.assertIn("Disallow: /manage/",self.c.get("/robots.txt").text)
         for route in ("/secret","/public_site.py","/web/header.html","/manage/inquiries.py"):
             self.assertEqual(self.c.get(route).status_code,404)
+
+    def test_public_designer_is_local_and_separate_from_publication(self):
+        result=self.c.get("/designer",headers={**self.admin,"Host":"untrusted.example"})
+        self.assertEqual(result.status_code,200)
+        html=result.text
+        self.assertIn("connect-src 'none'",result.headers["content-security-policy"])
+        self.assertIn("form-action 'none'",result.headers["content-security-policy"])
+        self.assertIn('width="1920" height="1080"',html)
+        self.assertIn('/manage/brand/designer.js',html)
+        self.assertIn('/manage/venue.js',html)
+        self.assertIn('https://example.org/access?mode=business',html)
+        self.assertNotIn('<form',html)
+        self.assertNotIn(self.f.password,html)
+        self.assertNotIn(self.f.number,html)
+        self.assertNotIn("untrusted.example",html)
+        self.assertNotIn('set-cookie',result.headers)
+        self.assertEqual(self.c.post("/designer",json={}).status_code,405)
+        for path in ("/business","/manage/","/help"):
+            self.assertIn('href="https://example.org/designer"',self.c.get(path).text)
+        self.assertIn('https://example.org/designer',self.c.get("/sitemap.xml").text)
+        self.assertNotIn('/manage/brand/designer.js',self.c.get('/personal').text)
+        self.assertEqual(self.f.rows(self.f.root),self.f.before)
 
     def test_access_and_support_are_admin_only(self):
         path="/manage/inquiries"

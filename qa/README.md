@@ -28,6 +28,7 @@ python -B qa/web_smoke.py
 ## What the test checks
 
 - Switch between the public Personal and Business demos and approve a sample.
+- Preview a sample in the public slide designer and download the original 1080p slide while editing the next one.
 - Sign in as a household owner, upload a local JPEG, edit its caption, download it and update a sender.
 - Pair one simulated TV, open the mobile preview and check the TV feed.
 - Switch to Business, confirm the Personal library and previous TV slide are inaccessible, then review and approve a guest submission.

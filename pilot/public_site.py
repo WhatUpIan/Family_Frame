@@ -13,6 +13,8 @@ PAGES = {
                  "Turn a Roku TV into a family slideshow. Choose who can text photos, upload from your phone, build albums and set each screen’s schedule."),
     "business": ("Framelee Business · Guest photos and promotions",
                  "Review guest photos, add your logo and schedule special offers on your venue’s TV. Try the Business demo."),
+    "designer": ("Design a TV slide · Framelee Business",
+                 "Create a welcome slide, daily special or event announcement. Save a 1920 × 1080 PNG in your browser without signing in."),
     "devices": ("TV compatibility and setup · Framelee",
                 "Check which TVs work with the Framelee pilot and follow the steps to pair your Roku."),
     "help": ("Help and frequently asked questions · Framelee",
@@ -44,10 +46,14 @@ def page(slug, origin):
         if token in html:
             html = html.replace(token,(WEB/(fragment+".html")).read_text(encoding="utf-8"))
     fields = dict(title=title, description=description, url=url, site=origin, portal=origin+"/manage",
-                  slug=slug or "home", image="cafe" if slug=="business" else "family" if slug=="personal" else "frame")
+                  slug=slug or "home", image="cafe" if slug in ("business","designer") else "family" if slug=="personal" else "frame")
     for key,value in fields.items():
         html = html.replace("{{"+key+"}}",escape(value,quote=True))
     headers = dict(HEADERS)
+    if slug=="designer":
+        # The public editor can render and download local artwork, never publish.
+        headers["Content-Security-Policy"] = HEADERS["Content-Security-Policy"].replace(
+            "form-action 'self'", "form-action 'none'") + "; connect-src 'none'"
     if not slug:
         headers["Vary"] = "Accept"
     if slug in ("","personal","business"):

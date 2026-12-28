@@ -6,7 +6,7 @@ This release brings the first website, dashboard and Business work into the exis
 
 | Journey | Available in the pilot | What to learn |
 | --- | --- | --- |
-| Discover Framelee | Personal and Business pages, private browser demo, five venue examples, device guidance, plan comparison, searchable help, contact and access forms | Can a visitor identify the right mode and understand the TV requirements before requesting access? |
+| Discover Framelee | Personal and Business pages, private browser demo, five venue examples, a public 1080p slide designer, device guidance, plan comparison, searchable help, contact and access forms | Can a visitor identify the right mode, save a slide and understand the TV requirements before requesting access? |
 | Join a frame | Administrator inbox, 48-hour invitation link, email login, checklist, recovery key and organizer assistance | Can a new owner send a photo and pair a screen without help? |
 | Use a phone | Dashboard home-screen shortcut, saved contact, sender instructions, multi-file uploads and text messaging | Which entry point do returning users choose? Which image formats fail? |
 | Organize photos | Favorites, search, ordered albums, caption and rotation edits, selected ZIP downloads, previews and restoration | Can people put the right pictures on the right TV and undo an accidental removal? |

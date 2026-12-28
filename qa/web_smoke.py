@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import io
 import json
 import os
 import secrets
@@ -132,6 +133,35 @@ def switch_mode(page, mode):
     expect(page.locator("#switchMode")).to_be_enabled()
 
 
+def design_slide(page, origin):
+    page.goto(origin + "/designer")
+    expect(page.locator("#artSave")).to_be_enabled()
+    page.locator("#artExample").select_option("2")
+    page.locator("#artHeadline").fill("Welcome to the office")
+    page.locator("#artZoom").click()
+    expect(page.locator("#artLarge")).to_have_attribute("aria-label", "Welcome. Welcome to the office. Please check in at the front desk.")
+    page.locator("#artClose").click()
+    assert not page.context.cookies(), "The public designer created a session"
+    # Delay PNG completion. Typing a new headline must not lose a requested download.
+    before = page.evaluate("""()=>{
+      const canvas=document.getElementById('artSlide');
+      const encode=canvas.toBlob.bind(canvas);
+      canvas.toBlob=(done,type)=>encode(blob=>window.finishPNG=()=>done(blob),type);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }""")
+    page.locator("#artSave").click()
+    page.locator("#artHeadline").fill("Tomorrow's message")
+    page.wait_for_function("typeof window.finishPNG==='function'")
+    with page.expect_download(timeout=4000) as saved:
+        page.evaluate("window.finishPNG()")
+    with Image.open(saved.value.path(), formats=["PNG"]) as art:
+        assert art.size == (1920, 1080)
+        with Image.open(io.BytesIO(base64.b64decode(before)), formats=["PNG"]) as expected:
+            assert art.convert("RGBA").tobytes() == expected.convert("RGBA").tobytes()
+    expect(page.locator("#artHeadline")).to_have_value("Tomorrow's message")
+    expect(page.locator("#artSave")).to_be_enabled()
+
+
 def exercise(page, api, owner, key, gallery):
     origin = str(api.base_url).rstrip("/")
     errors = []
@@ -159,6 +189,7 @@ def exercise(page, api, owner, key, gallery):
     expect(page.locator("#demoQueue")).to_contain_text("approved")
     page.locator("#demoPersonal").click()
     expect(page.locator("#demoHomeActions")).to_be_visible()
+    design_slide(page, origin)
 
     with page.expect_response(origin + "/manage/profile") as initial:
         page.goto(origin + "/manage/")
@@ -240,4 +271,4 @@ if __name__ == "__main__":
                 exercise(browser.new_context(service_workers="block").new_page(), *fixture)
         finally:
             browser.close()
-    print("PASS: public demo, Personal photos, senders, TV pairing and preview, Business review, sign out")
+    print("PASS: public demo and designer, Personal photos, senders, TV pairing and preview, Business review, sign out")

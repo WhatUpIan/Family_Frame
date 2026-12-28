@@ -1,0 +1,42 @@
+/* Public editor. The canvas uses the same 16:9 renderer as the Business dashboard. */
+.artPage { padding-block: clamp(1.6rem,3.2vw,3.4rem) var(--space) }
+.artIntro { display: flex; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; align-items: end; margin-bottom: clamp(1.6rem,3.1vw,2.7rem) }
+.artIntro .kicker { margin-bottom: .7rem }
+.artIntro h1 { font-size: clamp(2.7rem,5.3vw,4.85rem); letter-spacing: -.065em }
+.artIntro>p { max-width: 39ch; margin-bottom: .18rem }
+.artLayout { display: grid; grid-template-columns: minmax(0,1.85fr) minmax(21rem,1fr); gap: clamp(1.4rem,3.6vw,3.5rem); align-items: start }
+.artWork { position: sticky; top: 1.3rem }
+.artScreen { background: #101010; padding: clamp(.55rem,1.1vw,1rem); border-radius: clamp(.8rem,1.6vw,1.35rem); box-shadow: 0 1.3rem 2.5rem -2rem #614b3399 }
+.artPage canvas { display: block; width: 100%; height: auto; border-radius: .4rem; aspect-ratio: 16/9 }
+.artMeta { display: flex; gap: .4rem 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; color: var(--fr-secondary); margin-top: .7rem; font-size: .94rem }
+.artPage .artLink { background: transparent; color: var(--fr-link); padding: .6em 0; text-decoration: underline; text-underline-offset: .25em; border-radius: .25rem }
+#artEditor { display: grid; gap: .93rem; min-width: 0; background: white; padding: clamp(1.1rem,2vw,1.85rem); border-radius: 1.4rem; border: 1px solid var(--hair) }
+#artEditor label { min-width: 0; font-weight: 700; line-height: 1.28 }
+#artEditor label span { font-size: .92rem; font-weight: 450; color: var(--fr-secondary) }
+#artEditor input,#artEditor select { padding-block: .67rem; margin-top: .35rem; min-height: 2.85rem; min-width: 0; color: var(--fr-text) }
+#artEditor input[aria-invalid=true] { border-color: var(--fr-error) }
+#artEditor .actions { gap: .3rem 1.1rem; margin-top: .22rem }
+#artStatus { font-size: .93rem; line-height: 1.4; margin: 0 }
+#artStatus.problem { color: var(--fr-error) }
+#artViewer { width: min(96vw,171vh,124rem); max-height: 96vh; max-width: 96vw; margin: auto; background: #101010; border: 0; border-radius: 1.2rem; padding: .85rem 1rem 1rem }
+#artViewer::backdrop { background: #101010cf }
+#artViewer h2 { color: #fff8ee; font-size: 1.25rem; letter-spacing: -.035em }
+#artViewer .artMeta { margin: 0 0 .85rem }
+#artViewer canvas { object-fit: contain; max-height: max(5rem,calc(96vh - 6.5rem)) }
+.artNext { margin-block: 0; border-top: 1px solid var(--hair); padding-block: var(--space) }
+.artNext .actions { margin-top: 1.7rem }
+@media (max-width: 56rem) {
+  .artIntro>p { max-width: 56ch }
+  .artLayout { grid-template-columns: minmax(0,1fr); gap: .8rem }
+  .artWork { position: static }
+}
+@media (max-width: 27rem) {
+  .artMeta { font-size: .87rem }
+  #artEditor .actions button { width: 100% }
+}
+@media (max-width: 56rem) and (min-height: 39rem) {
+  .artWork { position: sticky; top: 0; z-index: 1; padding-top: .4rem; background: var(--fr-background) }
+  .artScreen { max-width: 58vh; margin-inline: auto }
+  .artMeta { margin-top: .1rem }
+  #artEditor :is(input,select,button) { scroll-margin-top: 48vh }
+}

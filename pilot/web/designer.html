@@ -1,0 +1,65 @@
+<link rel="stylesheet" href="/manage/brand/designer.css">
+<section class="wrap artPage" aria-labelledby="artHeading">
+  <div class="artIntro">
+    <div>
+      <p class="kicker">Framelee Business</p>
+      <h1 id="artHeading">Design a <span class="orange">TV slide.</span></h1>
+    </div>
+    <p>Try a daily special, a welcome message or your next event. Save the finished slide on your device. No account needed.</p>
+  </div>
+  <div class="artLayout">
+    <div class="artWork">
+      <div class="artScreen"><canvas id="artSlide" width="1920" height="1080" role="img" aria-label="TV slide preview"></canvas></div>
+      <div class="artMeta">
+        <span>1920 × 1080 &nbsp;·&nbsp; PNG</span>
+        <button type="button" class="artLink" id="artZoom" aria-haspopup="dialog" disabled>Enlarge preview <span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <div id="artEditor" hidden>
+      <label>Starting point<select id="artExample" autocomplete="off"></select></label>
+      <label>Template
+        <select id="artTheme" autocomplete="off">
+          <option value="garden">Garden · Deep green</option>
+          <option value="sunset">Sunset · Warm citrus</option>
+          <option value="night">After hours · Electric violet</option>
+        </select>
+      </label>
+      <label>Top line <span>(optional)</span><input id="artKicker" maxlength="30" placeholder="Business name" autocomplete="off"></label>
+      <label>Headline<input id="artHeadline" required maxlength="54" placeholder="Your announcement" aria-describedby="artStatus" autocomplete="off"></label>
+      <label>Details <span>(optional)</span><input id="artDetails" maxlength="82" placeholder="Time or location" autocomplete="off"></label>
+      <div class="actions">
+        <button type="button" id="artSave" disabled>Download PNG
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        </button>
+        <button type="button" class="artLink" id="artReset">Reset slide</button>
+      </div>
+      <p role="status" id="artStatus">Your design stays in this tab. Download it before leaving.</p>
+    </div>
+    <p id="artFallback">This editor needs JavaScript and canvas support. Try a current browser or <a href="{{site}}/business#demo">go back to Business</a>.</p>
+  </div>
+  <dialog id="artViewer" aria-labelledby="artViewHeading">
+    <div class="artMeta">
+      <h2 id="artViewHeading">TV preview</h2>
+      <button id="artClose" type="button" autofocus>Close</button>
+    </div>
+    <canvas id="artLarge" width="1920" height="1080" role="img" aria-label="Enlarged TV slide"></canvas>
+  </dialog>
+</section>
+<section class="wrap splitCopy artNext">
+  <div>
+    <p class="kicker">Ready for the screen?</p>
+    <h2>Choose when it plays.</h2>
+    <p>An invited owner can add this image to a Business frame. The pilot uses a Roku TV or a connected Roku player.</p>
+    <div class="actions">
+      <a class="pill ink" href="{{site}}/access?mode=business">Request access</a>
+      <a href="{{portal}}/">Sign in</a>
+    </div>
+  </div>
+  <div class="rows">
+    <div><h3>Upload the slide</h3><p>Open Business in your dashboard. Select Upload artwork, add a private title and choose your PNG.</p></div>
+    <div><h3>Pick a schedule</h3><p>Set your time zone, days and hours. Check the preview before publishing, then confirm it on the TV.</p></div>
+    <div><h3>Add a guest photo</h3><p>Run promotions on their own or mix in approved photos. <a href="{{site}}/business#demo">Try a guest review</a> with a sample.</p></div>
+  </div>
+</section>
+<script defer src="/manage/venue.js"></script>
+<script defer src="/manage/brand/designer.js"></script>
