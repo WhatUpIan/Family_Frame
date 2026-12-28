@@ -1,0 +1,186 @@
+"""Compare a Framelee upgrade to a named snapshot. Report counts, never customer data."""
+import argparse
+from collections import Counter
+from contextlib import closing
+import io
+from itertools import zip_longest
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+from urllib.parse import quote
+
+import httpx
+from PIL import Image
+
+from backup_tool import BackupError, GALLERY, REGISTRY, _inventory, _token
+from upgrade import snapshot
+
+
+class Mismatch(Exception):
+    """Only fixed, operator-safe text belongs in these errors."""
+
+
+def require(ok, problem):
+    if not ok:
+        raise Mismatch(problem)
+
+
+def readonly(path):
+    db = sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=2)
+    db.execute("PRAGMA query_only=ON")
+    db.execute("PRAGMA trusted_schema=OFF")
+    db.execute("BEGIN")
+    return db
+
+
+def tables(db):
+    require(db.execute("PRAGMA integrity_check(1)").fetchall()==[("ok",)], "Database integrity check failed.")
+    require(db.execute("PRAGMA foreign_key_check").fetchone() is None, "Database reference check failed.")
+    names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    require(all(re.fullmatch(r"[A-Za-z0-9_]+",t) for t in names), "Unexpected table name.")
+    return names
+
+
+def location(root, label):
+    require(re.fullmatch(r"before-[a-zA-Z0-9._-]{1,90}",label), "Expected a snapshot folder name.")
+    return root / label
+
+
+def create(root, label):
+    """Create a uniquely named local snapshot. Never reuse a compatibility backup."""
+    saved = location(root,label)
+    require(label not in ("before-portal","before-2.5") and not os.path.lexists(saved),
+            "Choose a new snapshot name.")
+    _inventory(root)
+    token = _token(root/"tv-token").strip().decode("ascii")
+    try:
+        snapshot(root,token,label.removeprefix("before-"))
+    except RuntimeError:
+        raise Mismatch("Snapshot failed. Check volume health, free space and active writes.") from None
+    return compare(root,label)
+
+
+def ordered_rows(db, table, layout):
+    # WITHOUT ROWID tables use their declared primary key. Only use numeric
+    # column positions from table_info so no identifier interpolation is needed.
+    sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+    if re.search(r"\bWITHOUT\s+ROWID\b",sql,re.I):
+        keys = sorted((row[5],row[0]+1) for row in layout if row[5])
+        require(keys,"No primary key for a table without a row number.")
+        order = ",".join(str(column) for _,column in keys)
+        return db.execute('SELECT * FROM "'+table+'" ORDER BY '+order)
+    return db.execute('SELECT rowid,* FROM "'+table+'" ORDER BY rowid')
+
+
+def compare(root, label):
+    """Additive tables are allowed. Compare all previous records including blobs and row order."""
+    saved = location(root,label)
+    require(not saved.is_symlink() and (saved/"complete").is_file(), "Missing or incomplete snapshot.")
+    sources = set(_inventory(saved))
+    require(sources==set(_inventory(root)), "Database inventory changed.")
+    require(_token(root/"tv-token")==_token(saved/"tv-token"), "Original TV credential changed.")
+    counts = Counter()
+    added = total = 0
+    for file in sorted(sources - {"tv-token"}):
+        with closing(readonly(saved/file)) as old, closing(readonly(root/file)) as live:
+            baseline, current = tables(old), tables(live)
+            if file==REGISTRY:
+                registered = {row[0] for row in old.execute("SELECT id FROM homes")}
+                folders = {match[1] for name in sources if (match := GALLERY.fullmatch(name))}
+                require(registered==folders, "A gallery folder does not match its registered household.")
+            require(baseline.issubset(current), "An existing table is missing.")
+            added += len(current-baseline)
+            total += len(baseline)
+            for table in sorted(baseline):
+                schema = 'PRAGMA table_info("'+table+'")'
+                layout = old.execute(schema).fetchall()
+                require(layout==live.execute(schema).fetchall(),
+                        "An existing table layout changed.")
+                for before, after in zip_longest(ordered_rows(old,table,layout),ordered_rows(live,table,layout)):
+                    require(before==after,"Existing records changed. Check for normal activity before taking action.")
+                    counts[table] += 1
+    require(counts["homes"]+3==len(sources), "Registered household count does not match the volume.")
+    return dict(databases=len(sources)-1, previous_tables=total, new_tables=added,
+                previous_rows=sum(counts.values()), households=1+counts["homes"],
+                photos=counts["photos"]+counts["business_photos"],
+                removed=counts["removed"]+counts["business_removed"],
+                pending=counts["review_queue"], accounts=counts["accounts"], sessions=counts["sessions"],
+                pairings=counts["devices"], original_tv=True)
+
+
+def service(client, root, households, verify_messaging=False):
+    """Only the local running app. Avoid feed requests, which count as real TV check-ins."""
+    from pilot import business, slides
+
+    admin = {"Authorization":"Bearer "+os.environ["FRAME_PASSWORD"].strip()}
+    tv = {"Authorization":"Bearer "+(root/"tv-token").read_text().strip()}
+
+    def get(path, headers=admin, method="GET"):
+        result = client.request(method,path,headers=headers)
+        require(result.status_code==200,"A local service check did not succeed.")
+        return result
+
+    def decode(result):
+        require(result.headers.get("content-type")=="image/jpeg","Expected a JPEG response.")
+        with Image.open(io.BytesIO(result.content), formats=["JPEG"]) as image:
+            image.load()
+            return image.size
+
+    for path in ("/health","/manage/health"):
+        health = get(path,{}).json()
+        require(health["ok"] and health["edition"]==business.EDITION, "Unexpected running version.")
+    homes = get("/manage/account").json()["homes"]
+    require(len(homes)==households and homes[0]["id"]=="original","Households unavailable.")
+    operations = get("/manage/operations").json()
+    require(len(operations["frames"])==households and all(f["status"]=="ok" for f in operations["frames"]),
+            "A frame is unavailable.")
+    collection = get("/manage/archive").json()["photos"]
+    require(len(collection)==homes[0]["photos"],"Original gallery size changed.")
+    for item in collection:
+        decode(get("/manage/archive/"+quote(item["id"],safe="")))
+    screen = get("/manage/displays/preview?screen=legacy").json()["photos"]
+    for item in screen:
+        decode(get("/image/"+quote(item["id"],safe=""),tv))
+    if screen:
+        key = quote(screen[0]["id"],safe="")
+        require(decode(get("/slide/"+key,tv))==slides.SIZE,"Unexpected TV render size.")
+    report = dict(edition=business.EDITION, archive_verified=len(collection), tv_images=len(screen),
+                  rendered=int(bool(screen)), frames_available=len(homes))
+    if verify_messaging:
+        result = get("/manage/inventory/check",method="POST").json()
+        report.update(eligible=int(result["eligible"]),available=int(result["available"]))
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", help="A before-* folder inside FRAME_DIR")
+    parser.add_argument("--create",action="store_true",help="Create and verify a new local snapshot")
+    parser.add_argument("--service",action="store_true",help="Check the running local service and original TV images")
+    parser.add_argument("--telnyx",action="store_true",help="Also verify configured messaging inventory (read only)")
+    args = parser.parse_args()
+    if args.telnyx and not args.service:
+        parser.error("--telnyx requires --service")
+    try:
+        root = Path(os.environ["FRAME_DIR"]).resolve(strict=True)
+        result = create(root,args.snapshot) if args.create else compare(root,args.snapshot)
+        if args.service:
+            port = int(os.environ.get("PORT","8787"))
+            require(0<port<65536,"Unexpected service port.")
+            with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False,
+                              follow_redirects=False, timeout=25) as client:
+                result.update(service(client,root,result["households"],args.telnyx))
+        print(json.dumps(result,sort_keys=True))
+        return 0
+    except (Mismatch,BackupError) as failure:
+        print(str(failure),file=sys.stderr)
+    except (OSError,sqlite3.Error,ValueError,KeyError,IndexError,TypeError,httpx.HTTPError,Image.DecompressionBombError):
+        print("Release verification could not complete. Check the volume, service and configuration.",file=sys.stderr)
+    return 1
+
+
+if __name__=="__main__":
+    sys.exit(main())

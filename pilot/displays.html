@@ -1,0 +1,55 @@
+<aside id="tvNotice" hidden role="status"></aside>
+<dialog id="screenDialog" aria-labelledby="screenHeading">
+  <div class="screenHeading">
+    <h2 id="screenHeading">TV settings</h2>
+    <button id="closeScreen" class="plain">Cancel</button>
+  </div>
+  <form id="screenForm">
+    <label>TV name<input id="screenName" maxlength="40" required></label>
+    <div class="screenFields">
+      <label>Playback mode<select id="screenAudience">
+        <option value="follow">Follow this frame</option>
+        <option value="personal">Personal only</option>
+        <option value="business">Business only</option>
+      </select></label>
+      <label id="sourceRow">Photo playlist<select id="screenSource"></select></label>
+    </div>
+    <p id="audienceHelp" class="hint"></p>
+    <label class="check"><input id="screenPause" type="checkbox"> Pause this TV</label>
+    <label class="check"><input type="checkbox" id="quietToggle"> Set daily quiet hours</label>
+    <div id="quietFields" hidden>
+      <div class="screenFields">
+        <label>Pause at<input type="time" id="quietStart" value="22:00" required></label>
+        <label>Resume at<input type="time" id="quietEnd" value="07:00" required></label>
+      </div>
+      <label>TV time zone<input id="quietZone" placeholder="America/Chicago" list="zoneChoices" maxlength="64" required></label>
+      <datalist id="zoneChoices"></datalist>
+    </div>
+    <label class="check"><input id="customStyle" type="checkbox"> Use a different slideshow style on this TV</label>
+    <div id="screenStyle" class="screenFields" hidden></div>
+    <p id="screenHint" class="hint"></p>
+    <p id="screenError" role="alert"></p>
+    <button>Save TV settings</button>
+  </form>
+</dialog>
+<dialog id="slidePlayer" aria-labelledby="viewerName">
+  <div class="screenHeading">
+    <div><small id="viewerKind">Slideshow preview</small><h2 id="viewerName">Your frame</h2></div>
+    <button class="plain" id="closePlayer" autofocus>Close</button>
+  </div>
+  <div class="viewerStage">
+    <img id="viewerImage" alt="" hidden>
+    <div id="viewerCaption" hidden><strong></strong><p></p></div>
+    <p id="viewerMessage" role="status"></p>
+  </div>
+  <div class="viewerBar">
+    <div id="viewerCount" aria-live="polite"></div>
+    <div class="controls">
+      <button class="round" id="prevSlide" aria-label="Previous slide">←</button>
+      <button class="outline" id="playSlides">Pause</button>
+      <button class="round" id="nextSlide" aria-label="Next slide">→</button>
+    </div>
+    <button class="plain" id="viewerFull" hidden>Full screen</button>
+  </div>
+  <p class="hint">Preview uses saved photos and the TV renderer. Settings chosen on the remote can change the result.</p>
+</dialog>

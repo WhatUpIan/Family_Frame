@@ -1,0 +1,36 @@
+# Checking a Framelee web release
+
+Use one production service with its existing mounted volume and original Railway variables. The comparison tool runs inside the application image. It reads the integrated gallery, registered household files, registry and original TV credential. It prints counts only.
+
+## Rehearse on disposable data
+
+1. Run the root and standalone pilot test suites. Run the [isolated browser test](../qa/README.md) and the [independent restore exercise](backup-restore.md).
+2. Confirm the build includes all new templates, scripts, styles, image assets, timezone data and operator tools. Keep private deployments, local backups and customized Roku packages outside the build.
+3. Keep the previous known working application revision available. Check both galleries and existing screens before deciding whether a code rollback would be appropriate. A prior release may ignore screen restrictions or schedule information.
+
+## Create a new verified snapshot
+
+Choose a quiet period. Check volume space in **Administrator → Service health**. Leave a reserve for pending photo downloads. Use a new label for every attempt. For a source release with `release_check.py` installed, run the following command in the application directory with a unique label.
+
+```sh
+python release_check.py before-release-YYYYMMDD-HHMMSS --create
+```
+
+The flag invokes `upgrade.snapshot` and then compares the completed copy against the live files. It refuses an existing destination. The command never uploads or restores a snapshot. Keep the snapshot inside the private volume. A local copy cannot protect against loss of the volume. Keep separately verified [independent backups](backup-restore.md).
+
+The 3.0 image shipped before this CLI existed. For that first upgrade, use its existing `upgrade.snapshot` with a fresh version label. Confirm the completion marker and exact original TV credential bytes, then check the matching file inventory, integrity, foreign keys, table layouts, row identities and actual values of each source and snapshot database before releasing.
+
+## Verify after the deployment
+
+Use the same label as before the release. Omit `--create`.
+
+```sh
+python release_check.py before-release-YYYYMMDD-HHMMSS --service
+```
+
+- The comparison requires every old table layout and record, including stored JPEGs, to match. A release may add new tables. Tables without row numbers are compared in primary key order.
+- The local service check reads both health routes, administrator frame status and the original gallery. It decodes all of the original household's active images and the images available to the original TV. It checks a full-size rendered slide if there is one. It avoids recording a test playback check-in.
+- When the Telnyx inventory integration is configured, add `--telnyx` to verify the profile and number discovery. This check reads provider settings. It never sends a message or changes a number.
+- Confirm both hostnames serve the expected version. Check the redirect from www, the login page, public help, static assets and the public Roku package’s destination. Confirm an unsigned request cannot access a household. Have someone at a TV verify the actual image before public use.
+
+The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.

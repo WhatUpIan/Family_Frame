@@ -1,0 +1,133 @@
+<div id="libraryTools" hidden>
+  <div id="photoActions" role="group" aria-label="Selected photo actions" hidden>
+    <button id="favoritePhoto" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 3.8 12A5.9 5.9 0 0 1 12 3.9 5.9 5.9 0 0 1 20.2 12Z"/></svg>Favorite
+    </button>
+    <button id="editCaption" aria-haspopup="dialog">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 12-12a2.8 2.8 0 0 1 4 4L8 19l-5 1zM14 5l4 4m-6 11h9"/></svg>Caption
+    </button>
+    <button id="rotatePhoto" title="Rotate 90° clockwise">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8.5 8.5 0 1 0 0 6m0-12v6h-6"/></svg>Rotate
+    </button>
+    <button id="downloadPhoto" title="Download the original saved JPEG before rotation">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download
+    </button>
+  </div>
+  <div id="libraryUpload" hidden>
+    <input type="file" id="photoFiles" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <button id="fileDrop" aria-describedby="uploadFormats">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+      <span>Choose photos</span>
+      <span id="dragHint">or drop them here</span>
+    </button>
+    <p class="hint" id="uploadFormats">JPEG, PNG or WebP · Up to 10 MB each. Framelee saves a screen-size JPEG.</p>
+    <p class="hint" id="uploadSpace"></p>
+    <progress id="uploadProgress" hidden aria-label="Photos processed"></progress>
+    <p id="uploadMessage" role="status"></p>
+    <ul id="uploadResults"></ul>
+    <button id="stopUploads" class="plain" hidden>Stop after this photo</button>
+    <button id="viewUploads" hidden>View photos</button>
+    <h3>Or send by text</h3>
+  </div>
+  <div class="libraryBar">
+    <div id="browsePhotos" role="group" aria-label="Browse photos">
+      <button id="libraryAll" aria-pressed="true">All photos</button>
+      <button id="libraryFavorites" aria-pressed="false">Favorites</button>
+      <select id="albumFilter" aria-label="Browse albums"></select>
+    </div>
+    <div class="albumButtons">
+      <button id="editAlbum" class="plain" aria-haspopup="dialog" hidden>Edit album</button>
+      <button id="newAlbum" class="outline" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>New album
+      </button>
+    </div>
+  </div>
+  <div class="libraryBar playbackBar">
+    <div>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg>
+      <span id="libraryNow"></span>
+    </div>
+    <button id="setDefault" class="plain" hidden>Set as TV default</button>
+  </div>
+  <p id="libraryStatus" role="status"></p>
+  <div id="browseActions" hidden>
+    <button class="plain" id="findPhotos" aria-expanded="false" aria-controls="photoSearch">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search
+    </button>
+    <button class="plain" id="selectPhotos" aria-pressed="false" aria-controls="bulkActions">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m8 12 3 3 5-6"/></svg><span>Select</span>
+    </button>
+  </div>
+  <div id="photoSearch" role="search" hidden>
+    <input id="photoQuery" type="search" placeholder="Find photos" aria-label="Search photos by sender or caption" maxlength="150" autocomplete="off">
+    <button class="plain" id="clearPhotoQuery" aria-label="Clear search">Clear</button>
+    <p id="searchResults" role="status"></p>
+  </div>
+  <div id="bulkActions" role="group" aria-label="Selected photos" hidden>
+    <div>
+      <strong id="selectionInfo" role="status"></strong>
+      <button class="plain" id="chooseShown">Select all</button>
+      <button class="plain" id="clearChosen" aria-label="Clear selection">Clear</button>
+    </div>
+    <div>
+      <button id="bulkFavorite" class="outline">Favorite</button>
+      <select id="bulkAlbum" aria-label="Add selected photos to an album"></select>
+      <button id="bulkDownload" class="outline" aria-haspopup="dialog">Download ZIP</button>
+      <button class="outline" id="bulkRemove" aria-haspopup="dialog" hidden>Remove from album</button>
+    </div>
+  </div>
+  <dialog id="zipOptions" aria-labelledby="zipTitle" aria-describedby="zipDescription zipOrder zipHidden">
+    <h2 id="zipTitle">Download photos</h2>
+    <form id="zipForm">
+      <p id="zipDescription">Your ZIP contains the screen-sized JPEGs saved by Framelee, before any rotations you made here.</p>
+      <p id="zipOrder" class="hint"></p>
+      <p id="zipHidden" hidden></p>
+      <label class="check"><input type="checkbox" id="zipCaptions">Include captions in a separate JSON file</label>
+      <p id="zipStatus" role="status"></p>
+      <div class="dialogButtons">
+        <button id="cancelZip" type="button" class="plain">Cancel</button>
+        <button id="saveZip">Download ZIP</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="captionEditor" aria-labelledby="captionHeading">
+    <h2 id="captionHeading">Edit caption</h2>
+    <form id="captionForm">
+      <output id="captionLength" for="captionText"></output>
+      <label for="captionText">Caption on TV
+        <input id="captionText" aria-describedby="captionLength" maxlength="100" placeholder="Our trip" autocomplete="off">
+      </label>
+      <p class="hint">Leave this blank to clear the caption.</p>
+      <p id="captionError" class="libraryError" role="alert"></p>
+      <div class="dialogButtons">
+        <button type="button" id="cancelCaption" class="plain">Cancel</button>
+        <button id="saveCaption">Save caption</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="albumEditor" aria-labelledby="albumTitle">
+    <form id="albumForm">
+      <div>
+        <h2 id="albumTitle">New album</h2>
+        <p id="albumChange" class="hint" hidden></p>
+        <label>Album name<input id="albumName" required maxlength="60" placeholder="Summer" autocomplete="off"></label>
+        <div id="albumTabs" role="group" aria-label="Album editing">
+          <button type="button" id="chooseView" aria-pressed="true">Choose photos</button>
+          <button type="button" id="orderView" aria-pressed="false">Play order</button>
+        </div>
+        <p id="albumCount" class="hint" role="status"></p>
+        <input id="albumSearch" type="search" aria-label="Find photos by caption or sender" placeholder="Find photos">
+      </div>
+      <div id="albumChoices" aria-label="Photos to include" role="group"></div>
+      <ol id="albumOrder" aria-label="Album play order" hidden></ol>
+      <div>
+        <p id="albumError" class="libraryError" role="alert"></p>
+        <div class="dialogButtons">
+          <button id="deleteAlbum" type="button" class="plain" hidden>Delete album</button>
+          <button id="cancelAlbum" type="button" class="plain">Cancel</button>
+          <button id="saveAlbum">Save album</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+</div>

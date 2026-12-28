@@ -3,12 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Framelee 3.0 · Dashboard</title>
+<title>Framelee 3.1 · Dashboard</title>
 <link rel="canonical" href="{{portal}}/">
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
+<link rel="manifest" href="./dashboard.webmanifest">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-title" content="Framelee">
 <link rel="stylesheet" href="./brand/base.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./library.css">
+<link rel="stylesheet" href="./venue.css">
+<link rel="stylesheet" href="./displays.css">
+<link rel="stylesheet" href="./security.css">
+<link rel="stylesheet" href="./operations.css">
+<link rel="stylesheet" href="./inbox.css">
 </head>
 <body>
 <header>
@@ -18,6 +27,17 @@
 </header>
 <main>
 <p id="error" role="alert" hidden></p>
+<aside hidden id="backup" aria-labelledby="keyTitle">
+  <h2 id="keyTitle" tabindex="-1">Save your new recovery key</h2>
+  <p>Store it privately in your password manager. This key is shown once. Previous keys have expired.</p>
+  <code id="recovery"></code>
+  <button id="secured">I saved my key</button>
+</aside>
+<section id="openFailed" class="panel pad" hidden>
+  <h2>You’re signed in</h2>
+  <p>We couldn’t load the dashboard. Check your connection and try again.</p>
+  <button id="retryPortal" class="outline">Load dashboard</button>
+</section>
 <section id="login" class="panel">
 <div class="intro">
 <h1 id="greeting">Welcome home.</h1>
@@ -29,8 +49,9 @@
 <label class="check"><input type="checkbox" id="remember">Remember me on this device for 30 days</label>
 <button id="enter">Sign in →</button></form>
 <button class="plain" id="mode">Sign in with email</button>
+<button class="plain" id="usedInvitation" hidden>Already activated? Sign in with email</button>
 <button class="plain" id="forgot">Forgot password?</button>
-<p id="help" hidden>Use the recovery key you saved when you created your login. If you lost it, ask the organizer for a new invitation. Administrators can still use their Railway password.</p></div>
+<p id="help" hidden>Use your saved recovery key or a temporary code from your organizer. Administrators can still use their Railway password.</p></div>
 <img class="land" src="./brand/family.jpg" alt="Grandmother and grandson making pasta" width="1536" height="1024">
 </section>
 <section id="portal" hidden>
@@ -39,8 +60,13 @@
     <h1 id="title"></h1>
     <p id="summary"></p>
   </div>
-  <button id="addPhotos" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Add photos</button>
+  <div class="controls">
+    <button class="outline" id="pauseAll" hidden>Pause all TVs</button>
+    <button id="enrollJump" hidden>Enroll a frame <span aria-hidden="true">↓</span></button>
+    <button id="addPhotos" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span id="addAction">Add photos</span></button>
+  </div>
 </div>
+{{displays}}
 <dialog id="sendPhoto" aria-labelledby="sendTitle">
   <button class="plain" id="closeSend" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <h2 id="sendTitle">Add photos by text</h2>
@@ -48,11 +74,31 @@
   <strong id="photoNumber"></strong>
   <a class="pill" id="textPhoto">Open Messages</a>
   <button class="plain" id="copyNumber">Copy number</button>
+  <button class="plain" id="savePhotoContact">Save frame contact</button>
   <p class="hint" role="status" id="copyStatus"></p>
   <p id="sendHint" class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
 </dialog>
-<aside id="invite" hidden><strong id="inviteTitle"></strong><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
-<aside hidden id="backup"><b>Save your new recovery key</b><p>Store it privately in your password manager. This key is shown once. Previous keys have expired.</p><code id="recovery"></code><button id="secured">I saved my key</button></aside>
+<dialog id="senderEditor" aria-labelledby="senderHeading">
+  <button type="button" id="closeSender" class="plain">Done</button>
+  <small>Approved sender</small>
+  <h2 id="senderHeading"></h2>
+  <p id="senderNumber"></p>
+  <section class="sendSteps">
+    <h3>Share photo instructions</h3>
+    <p id="senderInstructions"></p>
+    <div><a class="pill" id="senderDraft">Draft text</a><button id="shareSteps" class="plain">Copy instructions</button></div>
+    <p id="stepsStatus" role="status" class="hint">Review the draft in Messages before sending.</p>
+  </section>
+  <form id="senderForm">
+    <label>Display name<input id="senderName" maxlength="32" required autocomplete="off"></label>
+    <p class="hint">Only new photos will use this name.</p>
+    <button class="outline" id="saveSenderName" disabled>Save name</button>
+  </form>
+  <button class="plain" id="stopSender">Remove sender</button>
+  <p id="senderError" role="alert"></p>
+</dialog>
+<aside id="invite" hidden><strong id="inviteTitle"></strong><p id="inviteContact" hidden></p><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
+{{security}}
 <nav id="sections" aria-label="Household sections" hidden>
   <button id="photosTab" aria-controls="gallery">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 19 5-5 3 3 5-6 4 4"/></svg>Photos
@@ -71,7 +117,11 @@
   </button>
 </nav>
 <div id="adminStats"></div>
-<section id="guide" hidden class="panel pad"><small id="progress"></small><h2>Set up your frame</h2><div id="steps"></div></section>
+<div id="adminPanels" hidden>
+  {{inbox}}
+  {{operations}}
+</div>
+<details id="guide" hidden class="panel pad"><summary>Set up your frame <span id="progress"></span></summary><div id="steps"></div></details>
 <details id="signup" class="panel pad" hidden><summary>Create an email login</summary>
 <p id="accountHelp"></p>
 <form id="register"><label>Email address<input id="email" type="email" required autocomplete="username"></label>
@@ -83,7 +133,7 @@
     <div class="feature panel">
       <div id="empty" hidden>
         <img src="./brand/ee.svg" width="75" height="42" alt="">
-        <h2>Your first photo goes here</h2>
+        <h2 id="emptyTitle">Your first photo goes here</h2>
         <p id="emptyHint">Choose Add photos to send a picture from an approved phone.</p>
       </div>
       <figure id="preview" tabindex="-1" aria-label="Selected photo" hidden>
@@ -106,14 +156,28 @@
     <section id="frameInfo" class="panel pad">
       <h2>Your frame</h2>
       <p id="frameStatus"></p>
+      <p id="rotationSummary" hidden></p>
       <div id="metrics"></div>
       <button class="outline" id="frameSettings"><span id="manageTVs">Manage TVs</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+      <button class="plain" id="tryShow" aria-haspopup="dialog">Preview slideshow</button>
     </section>
   </div>
+  {{library}}
   <div class="recent"><h2>Recent photos</h2>
     <button id="refresh" class="plain"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>Refresh</button>
   </div>
   <details id="bin" hidden><summary id="binTitle">Removed photos</summary><div id="deleted"></div></details>
+  <dialog id="restorePhoto" aria-labelledby="restoreHeading" aria-describedby="restoreNote">
+    <h2 id="restoreHeading">Restore this photo?</h2>
+    <img id="restoreImage" alt="Removed photo awaiting your confirmation">
+    <p id="restoreCaption"></p>
+    <p id="restoreNote"></p>
+    <p id="restoreMessage" role="status"></p>
+    <div class="dialogButtons">
+      <button id="cancelRestore" class="plain" autofocus>Cancel</button>
+      <button id="confirmRestore" disabled>Restore photo</button>
+    </div>
+  </dialog>
   <div id="photos"></div>
 </section>
 <section id="review" hidden>
@@ -125,10 +189,11 @@
 </section>
 <section id="studio" hidden>
   <div class="panel pad modePanel">
-    <div><small>Framelee 3.0</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
+    <div><small>Framelee 3.1</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
     <button class="outline" id="switchMode">Switch to Business</button>
   </div>
   <p id="studioStatus" role="status"></p>
+  {{venue}}
   <div class="grid" id="tools" hidden>
     <section class="panel pad">
       <h2>Branded watermark</h2>
@@ -141,8 +206,10 @@
           <option value="top-right">Top right</option><option value="top-left">Top left</option>
           <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left, above captions</option>
         </select></label>
-        <label>Size <output id="scaleValue" for="scale"></output><input id="scale" type="range" min="6" max="30"></label>
-        <label>Opacity <output id="opacityValue" for="opacity"></output><input id="opacity" type="range" min="15" max="100" step="5"></label>
+        <div><output id="scaleValue" for="scale"></output><label for="scale">Size</label>
+          <input id="scale" type="range" min="6" max="30" aria-describedby="scaleValue"></div>
+        <div><output id="opacityValue" for="opacity"></output><label for="opacity">Opacity</label>
+          <input id="opacity" type="range" min="15" max="100" step="5" aria-describedby="opacityValue"></div>
         <button>Save watermark</button>
       </form>
       <button class="plain" id="removeLogo">Remove logo</button>
@@ -165,35 +232,47 @@
   </div>
 </section>
 <section id="televisions" hidden>
+<div id="tv" class="panel pad">
+  <div class="screenHeading">
+    <h2>Connected TVs</h2>
+    <div class="controls">
+      <button id="checkScreens" class="plain">Refresh status</button>
+      <button id="pauseGroup" class="outline">Pause all TVs</button>
+    </div>
+  </div>
+  <p class="hint">Last check-in shows when a TV requested its slideshow. Check the screen after changes. Older, offline or locally paused TVs can keep showing a saved photo. Turn off a public screen if a photo needs to disappear immediately.</p>
+  <div id="devices"></div>
+  <p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
+</div>
 <section id="connect" class="panel pad" hidden>
-<small>Roku activation</small><h2 id="pairHeading"></h2>
+<small>TV activation</small><h2 id="pairHeading"></h2>
 <p>Only approve a code you can see on your own TV. Anyone near it can see your photos.</p>
 <form id="pairForm">
 <label>8-digit TV code<input id="digits" inputmode="numeric" autocomplete="off" placeholder="0000 0000" pattern="[0-9]{4} ?[0-9]{4}" required></label>
 <label>TV name<input id="deviceName" value="Living room" required maxlength="40"></label>
 <button>Connect TV</button></form>
-<p id="pairStatus" role="status"></p></section>
-<div id="tv" class="panel pad"><h2>Connected TVs</h2>
-<div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
+<p id="pairStatus" role="status"></p>
 <a href="{{portal}}/tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
-<p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
-<section id="stylePanel" class="panel pad" hidden><small>Paired TVs</small><h2>Slideshow settings</h2>
-<form id="preferences"><div id="selects"></div><button>Apply to paired TVs</button></form>
-<p class="hint" id="saved" role="status">Changes apply on the next refresh. Older packages keep their remote settings.</p></section>
+<p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code. <a {{publicOnly}} href="{{site}}/devices#setup" target="_blank" rel="noopener">Roku setup guide ↗</a></p></section>
+<section id="stylePanel" class="panel pad" hidden>
+<div class="screenHeading"><div><small>Connected TVs</small><h2>Default slideshow</h2></div>
+<button class="outline" id="sampleStyle">Preview settings</button></div>
+<form id="preferences"><div id="selects"></div><button>Save slideshow default</button></form>
+<p class="hint" id="saved" role="status">TVs with their own settings keep their style. The original Roku continues using its remote settings.</p></section>
 </section>
 <div class="grid" id="people">
-<div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div></div>
+<div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div><p role="status" class="hint" id="senderStatus"></p></div>
 <div class="panel pad"><form id="add">
-<h2 id="action"></h2><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
+<h2 id="action"></h2><p id="requestEnrollment" hidden></p><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
 <label id="enrollMode" hidden>Frame mode<select id="newMode"><option value="personal">Personal · Approved senders</option><option value="business">Business · Review every photo</option></select></label>
 <label id="assignment" hidden>Number assignment<select id="source"></select></label>
 <label id="phoneRow"><span id="phonelabel"></span><input required id="phone" type="tel" placeholder="+1 202 555 0100" autocomplete="off"></label>
 <fieldset id="contact" hidden disabled>
 <legend>Primary contact</legend>
-<label>Sender name<input id="recipient" required maxlength="32" autocomplete="off"></label>
-<label>Personal cellphone<input id="cell" required type="tel" placeholder="(404) 555-0123" autocomplete="off"></label>
+<label>Contact name<input id="recipient" required maxlength="32" autocomplete="off"></label>
+<label>Invitation method<select id="delivery"><option value="messages">My Messages app</option><option value="link">Copy private link</option><option id="autoText" value="telnyx">Telnyx SMS</option></select></label>
+<label id="cellRow">Personal cellphone<input id="cell" required type="tel" placeholder="(404) 555-0123" autocomplete="off"></label>
 <p class="hint" id="contactHint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
-<label>Send invitation via<select id="delivery"><option value="messages">My Messages app</option><option id="autoText" value="telnyx">Telnyx SMS</option></select></label>
 <p class="hint" id="smsNote"></p>
 <label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Framelee invitation by text.</label>
 </fieldset>
@@ -210,8 +289,36 @@
 <form id="reserve"><label>Spare Telnyx number<input type="tel" id="spare" required placeholder="+1 202 555 0100"></label><button>Reserve number</button></form>
 <div id="pool"></div><p id="provider" class="hint"></p></details>
 </section>
+<nav {{publicOnly}} id="dashboardHelp" aria-label="Help and information">
+  <button id="phoneShortcut" aria-haspopup="dialog" class="plain" hidden>Save Framelee to your phone</button>
+  <a href="{{site}}/help">Help center</a>
+  <a href="{{site}}/contact">Contact support</a>
+  <a href="{{site}}/privacy">Privacy</a>
+  <a href="{{site}}/terms">Pilot terms</a>
+</nav>
+<dialog id="installGuide" aria-labelledby="installHeading">
+  <button type="button" class="plain" id="closeInstall">Done</button>
+  <small>Quick access</small>
+  <h2 id="installHeading">Keep Framelee handy</h2>
+  <p>Add the dashboard to your home screen on a phone you trust. You’ll need an internet connection and may need to sign in again.</p>
+  <div {{phoneOnly}} id="phoneQR">
+    <img width="164" height="164" alt="QR code for the Framelee sign-in page" id="phoneQRImage">
+    <p>On a computer? Scan to open <a href="{{portal}}/">Framelee</a> on your phone. The code only opens the sign-in page.</p>
+  </div>
+  <p class="hint">In your phone’s browser, look for <b>Add to Home Screen</b> in the Share menu or <b>Install app</b> in the browser menu. If neither appears, bookmark the dashboard.</p>
+  <button id="installNow" hidden>Install Framelee</button>
+  <p class="hint" id="installStatus" role="status"></p>
+</dialog>
 </main>
+<script src="./venue.js"></script>
 <script src="./studio.js"></script>
+<script src="./library.js"></script>
+<script src="./displays.js"></script>
+<script src="./security.js"></script>
+<script src="./operations.js"></script>
+<script src="./inbox.js"></script>
+<script src="./removal.js"></script>
+<script src="./senders.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

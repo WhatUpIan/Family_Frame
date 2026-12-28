@@ -10,9 +10,9 @@ import httpx
 from PIL import Image, ImageOps
 
 if __package__:
-    from . import business
+    from . import business, library, displays
 else:
-    import business
+    import business, library, displays
 
 LOG = logging.getLogger("uvicorn.error")
 LIMIT = 10 * 1024 * 1024
@@ -73,22 +73,31 @@ def normalize(raw):
         return buf.getvalue()
 
 
+def setup_gallery(path):
+    # On the supported Python 3.12+ runtime use one transaction for all
+    # additive schema work, instead of a disk sync per CREATE statement.
+    options = {"autocommit":False} if hasattr(sqlite3,"LEGACY_TRANSACTION_CONTROL") else {}
+    with closing(sqlite3.connect(path, timeout=5, **options)) as db, db:
+        db.executescript("""
+          CREATE TABLE IF NOT EXISTS inbox(
+            message TEXT, part INTEGER, url TEXT, sender TEXT, caption TEXT,
+            attempts INTEGER DEFAULT 0, due REAL DEFAULT 0,
+            PRIMARY KEY(message,part));
+          CREATE TABLE IF NOT EXISTS photos(
+            id TEXT PRIMARY KEY, sender TEXT, caption TEXT, jpeg BLOB);
+        """)
+        business.setup(db)
+        library.setup(db)
+        displays.setup(db)
+
+
 class Gallery:
     def __init__(self, directory):
         self.db = directory / "photos.sqlite"
-        with closing(self.connect()) as db:
-            db.executescript("""
-              CREATE TABLE IF NOT EXISTS inbox(
-                message TEXT, part INTEGER, url TEXT, sender TEXT, caption TEXT,
-                attempts INTEGER DEFAULT 0, due REAL DEFAULT 0,
-                PRIMARY KEY(message,part));
-              CREATE TABLE IF NOT EXISTS photos(
-                id TEXT PRIMARY KEY, sender TEXT, caption TEXT, jpeg BLOB);
-            """)
-            business.setup(db)
+        setup_gallery(self.db)
 
     def connect(self):
-        return sqlite3.connect(self.db, timeout=2)
+        return sqlite3.connect(self.db.absolute().as_uri()+"?mode=rw", uri=True, timeout=5)
 
     def queue(self, p, sender):
         business.enqueue(self, p, sender)

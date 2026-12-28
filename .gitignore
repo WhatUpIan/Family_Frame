@@ -5,3 +5,9 @@ tv-token
 before-portal/
 households-v2/
 FamilyFrame*.zip
+*.fbackup
+*.fbackup.*
+before-*/
+*.apk
+*.keystore
+*.jks

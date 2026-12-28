@@ -1,0 +1,86 @@
+<button id="securityButton" class="plain" aria-label="Account settings" aria-haspopup="dialog" hidden>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Account</span>
+</button>
+<label id="registerConfirmLabel" hidden>Confirm password<input id="registerConfirm" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+<label id="confirmLabel" hidden>Confirm password<input id="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
+<div id="mailRecovery" hidden>
+  <button id="requestReset" type="button" class="plain">Email me a reset code</button>
+  <p id="resetStatus" role="status"></p>
+</div>
+<dialog id="securityPanel" aria-labelledby="securityTitle">
+  <button id="closeSecurity" class="plain" aria-label="Close account settings">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
+  <h2 id="securityTitle">Account settings</h2>
+  <p id="accountEmail"></p>
+  <div id="securityMenu" hidden>
+    <div id="browserSummary">
+      <strong id="otherSessions"></strong>
+      <p id="sessionExpiry" class="hint"></p>
+    </div>
+    <button id="changePassword">Change password</button>
+    <button id="replaceKey">Replace recovery key</button>
+    <button id="revokeBrowsers">Sign out other browsers</button>
+    <button id="finishVerification" hidden>Enter verification code</button>
+    <button id="enableEmail" hidden>Enable email recovery</button>
+    <button id="disableEmail" hidden>Turn off email recovery</button>
+    <p class="hint" id="accountScope"></p>
+  </div>
+  <form id="securityForm" hidden>
+    <p id="securityExplanation"></p>
+    <input id="securityEmail" type="hidden" autocomplete="username">
+    <label>Current password<input type="password" id="currentPassword" required maxlength="256" autocomplete="current-password"></label>
+    <fieldset id="updatedPassword" hidden disabled>
+      <label>New password · 12 characters or more<input type="password" id="newLoginPassword" minlength="12" maxlength="256" required autocomplete="new-password"></label>
+      <label>Confirm new password<input type="password" id="repeatLoginPassword" minlength="12" maxlength="256" required autocomplete="new-password"></label>
+    </fieldset>
+    <div class="securityActions">
+      <button type="button" id="cancelSecurity" class="plain">Cancel</button>
+      <button id="applySecurity">Save</button>
+    </div>
+  </form>
+  <form id="verificationForm" hidden>
+    <p>Paste the code we sent to the address above. Use this browser within 15 minutes.</p>
+    <label>Verification code
+      <input id="verifyCode" type="text" required minlength="20" maxlength="100" autocomplete="one-time-code" spellcheck="false" autocapitalize="none">
+    </label>
+    <div class="securityActions">
+      <button type="button" class="plain" id="cancelVerification">Back</button>
+      <button id="confirmEmail">Verify email</button>
+    </div>
+  </form>
+  <p id="securityStatus" role="status"></p>
+</dialog>
+<dialog id="accessPanel" aria-labelledby="accessTitle">
+  <button class="plain" id="closeAccess">Close</button>
+  <h2 id="accessTitle">Manage access</h2>
+  <p id="accessFrame"></p>
+  <section id="assistStart">
+    <h3>Help the owner sign in</h3>
+    <p id="assistInfo"></p>
+    <button id="assistRegister" class="outline" hidden>Create an organizer login</button>
+    <form id="assistForm" hidden>
+      <label>Owner’s existing sign-in email<input required id="ownerEmail" type="email" autocomplete="off" maxlength="254"></label>
+      <input type="hidden" id="organizerEmail" autocomplete="username">
+      <label>Your administrator password<input required id="organizerPassword" type="password" autocomplete="current-password" maxlength="256"></label>
+      <label class="check"><input id="ownerConfirmed" type="checkbox" required>I verified the owner through a contact method I already trust.</label>
+      <button id="issueAssist">Create a recovery code</button>
+    </form>
+  </section>
+  <section id="assistResult" hidden>
+    <h3>Share this code privately</h3>
+    <p>Ask the owner to choose Forgot password and enter their account email, this code and a new password. Their TVs and reviewer accounts stay connected.</p>
+    <code id="assistCode"></code>
+    <p id="assistDeadline"></p>
+    <div class="securityActions"><button class="plain" id="withdrawAssist">Cancel code</button><button id="copyAssist">Copy code</button></div>
+  </section>
+  <p id="assistStatus" role="status"></p>
+  <details id="replaceAccess">
+    <summary>Full access reset</summary>
+    <p>This removes the owner’s login, ends all sessions, revokes staff access and disconnects all TVs on this frame. Photos and approved senders stay saved. Use this only when access must be withdrawn.</p>
+    <form id="resetOwner">
+      <label>Type the exact frame name to continue<input required id="resetName" autocomplete="off" maxlength="32"></label>
+      <button id="resetAccess" class="outline" disabled>Reset access and disconnect TVs</button>
+    </form>
+  </details>
+</dialog>

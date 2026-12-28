@@ -42,6 +42,28 @@ class PublicLinks(unittest.TestCase):
             self.assertNotIn("location.origin", self.c.get(host + "/manage/ui.js").text)
             self.assertEqual(self.c.get(host + "/manage/account").status_code, 401)
 
+    def test_mobile_dashboard_has_a_clean_start_url_and_public_qr(self):
+        for host in (SITE, OLD):
+            html = self.c.get(host + "/manage/").text
+            self.assertIn('rel="manifest" href="./dashboard.webmanifest"', html)
+            response = self.c.get(host + "/manage/dashboard.webmanifest")
+            self.assertTrue(response.headers["content-type"].startswith("application/manifest+json"))
+            data = response.json()
+            self.assertEqual(data["name"], "Framelee")
+            self.assertEqual(data["start_url"], "./")
+            self.assertEqual(data["scope"], "./")
+            self.assertEqual(data["display"], "standalone")
+            for icon in data["icons"]:
+                self.assertTrue(icon["src"].startswith("./brand/"))
+                self.assertEqual(self.c.get(host + "/manage/" + icon["src"][2:]).status_code, 200)
+            for private in (self.f.password, self.f.token, self.f.number, "#pair=", "#invite="):
+                self.assertNotIn(private, response.text)
+            qr = self.c.get(host + "/manage/phone-qr.png", headers={"Host":"unexpected.example"})
+            self.assertEqual(qr.headers["content-type"], "image/png")
+            expected = io.BytesIO()
+            qrcode.make(PORTAL + "/", box_size=8, border=4).convert("RGB").save(expected, format="PNG")
+            self.assertEqual(qr.content, expected.getvalue())
+
     def test_invite_and_resend_leave_telnyx_on_railway(self):
         f = self.f
         contact = dict(name="Pat", cell=f.sender, request_id=secrets.token_hex(16), method="messages")

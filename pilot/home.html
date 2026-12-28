@@ -1,67 +1,55 @@
-<!doctype html>
-<html lang="en" data-theme="light">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Framelee · A digital frame for your Roku TV</title>
-  <link rel="canonical" href="{{site}}/">
-  <meta name="description" content="Turn a Roku TV into a personal or business photo frame. Invite family or review guest photos, add your logo and share promotions.">
-  <link rel="icon" href="/manage/brand/icon-orange.svg">
-  <link rel="apple-touch-icon" href="/manage/brand/icon-orange.png">
-  <link rel="stylesheet" href="/manage/brand/base.css">
-  <link rel="stylesheet" href="/manage/brand/site.css">
-</head>
-<body>
-  <header class="wrap">
-    <a href="{{site}}/" class="brand"><img src="/manage/brand/wordmark-on-light.svg" alt="Framelee" width="708" height="140"></a>
-    <nav aria-label="Explore">
-      <a href="#how">How it works</a>
-      <a href="#family">For family</a>
-      <a href="#friends">For friends</a>
-      <a href="#business">For business</a>
-    </nav>
-    <a class="pill ink" href="{{portal}}/">Sign in <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
-  </header>
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <h1>Who’s in your <span>Framelee?<svg viewBox="0 0 388 26" aria-hidden="true"><path d="M4 22Q138 -4 382 15Q218 9 4 22Z"/></svg></span></h1>
-        <p>A digital frame for family, friends and everyone in between.</p>
-        <a class="pill fr-action" href="#how">Explore the frame <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
-      </div>
-      <img class="photo" src="/manage/brand/frame.jpg" width="1536" height="1024" fetchpriority="high" alt="A living room TV showing a dad and daughter laughing together at the beach">
-    </section>
-    <div class="stories">
-      <section id="family">
-        <img class="photo" src="/manage/brand/family.jpg" width="1536" height="1024" alt="A grandmother and child laughing over fresh pasta">
-        <h2>For family</h2>
-        <p>Text the messy kitchen photo to Grandma’s frame. She’ll see it on her TV, even if she missed pasta night.</p>
-      </section>
-      <section id="friends">
-        <img class="photo" src="/manage/brand/friends.jpg" width="1536" height="1024" alt="Three friends together on a sunny mountain trail">
-        <h2>For friends</h2>
-        <p>Give the group trip a second life. Everyone you approve can send their favorite shots to the same frame.</p>
-      </section>
+<section class="hero wrap">
+  <div>
+    <h1>Who’s in your <span class="stroke">Framelee?<svg viewBox="0 0 388 26" aria-hidden="true"><path d="M4 22Q138 -4 382 15Q218 9 4 22Z"/></svg></span></h1>
+    <p>A digital frame for family, friends and everyone in between.</p>
+    <div class="actions">
+      <a class="pill fr-action" href="#demo">Explore the frame <span aria-hidden="true">↓</span></a>
+      <a href="{{site}}/access">Request access</a>
     </div>
-    <section id="business">
-      <div>
-        <strong>Framelee 3.0 · Business mode</strong>
-        <h2>Put your guests on the big screen.</h2>
-        <p>Guests text a photo to your venue’s number. You choose which photos and captions appear on your Roku. Add your logo and mix in today’s specials, upcoming events or a welcome slide.</p>
-      </div>
-        <a class="pill fr-action" href="{{portal}}/">Open frame settings <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
-    </section>
-    <section id="how">
-      <h2>How it works</h2>
-      <ol>
-        <li><h3>Pair your Roku</h3>Open Family Frame on your Roku and scan the QR code. Sign in to Framelee and confirm the digits on your TV.</li>
-        <li><h3>Choose your people</h3>Add the mobile numbers of family and friends who can send photos. Share your frame’s number with them.</li>
-        <li><h3>Text a photo</h3>Attach a photo in Messages and send it to the frame’s number. It joins the slideshow on your TV.</li>
-      </ol>
-        <a class="pill fr-action" href="{{portal}}/">Open my dashboard <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
-      <p>New here? Ask your household organizer for an invitation.</p>
-    </section>
-  </main>
-  <footer class="wrap"><img src="/manage/brand/ee.svg" width="50" height="28" alt="Framelee"><a href="#">Back to top ↑</a></footer>
-</body>
-</html>
+  </div>
+  <div class="heroPhoto">
+    <img class="photo" src="/manage/brand/frame.jpg" width="1536" height="1024" fetchpriority="high" alt="A living room TV showing a dad and daughter laughing together at the beach">
+    <svg class="sparks" viewBox="0 0 80 80" aria-hidden="true"><path d="M10 39 17 7q4-6 7 1l-8 31q-4 6-6 0Zm17 9 33-30q7-3 6 4L31 53q-7 2-4-5Zm11 15 33-5q7 3 0 7l-33 4q-7-2 0-6Z"/></svg>
+  </div>
+</section>
+<section class="wrap stories" aria-label="Framelee Personal">
+  <div id="family">
+    <img class="photo" src="/manage/brand/family.jpg" width="1536" height="1024" alt="A grandmother and child laughing over fresh pasta">
+    <h2>For family</h2>
+    <p>Text Grandma a picture from pasta night. The next time she looks up, you’re right there in her living room.</p>
+    <a href="{{site}}/personal">See Personal mode <span aria-hidden="true">→</span></a>
+  </div>
+  <div id="friends">
+    <img class="photo" src="/manage/brand/friends.jpg" width="1536" height="1024" alt="Three friends together on a sunny mountain trail">
+    <h2>For friends</h2>
+    <p>Give the group trip a second life. Let friends text in their favorite shots and choose the order they play.</p>
+    <a href="{{site}}/personal#albums">Explore albums <span aria-hidden="true">→</span></a>
+  </div>
+</section>
+{{demo}}
+<section class="wrap instructions" id="how">
+  <div class="sectionHead"><div><p class="kicker">From phone to TV</p><h2>How it works</h2></div>
+    <a href="{{site}}/devices">Check your TV <span aria-hidden="true">→</span></a>
+  </div>
+  <ol>
+    <li><h3>Pair your TV</h3><p>Once you’re invited, install Family Frame on a Roku and scan the QR code. Confirm the digits on your own screen.</p></li>
+    <li><h3>Choose your people</h3><p>Add the phone numbers you trust. Give those friends and family members your frame’s photo number.</p></li>
+    <li><h3>Text a photo</h3><p>Attach a picture in Messages. It joins the slideshow with your caption. You can upload photos in the dashboard, too.</p></li>
+  </ol>
+</section>
+<section id="business" class="wrap featureRow">
+  <img class="photo" src="/manage/brand/cafe.jpg" loading="lazy" width="1536" height="1024" alt="A café with a TV showing two friends laughing over coffee">
+  <div>
+    <p class="kicker">Framelee Business</p>
+    <h2>Make your regulars part of the place.</h2>
+    <p>Give guests a way to share a photo. Your team approves what goes on screen and mixes in specials, events or a welcome message.</p>
+    <a class="pill ink" href="{{site}}/business">Explore Business <span aria-hidden="true">→</span></a>
+  </div>
+</section>
+<section class="wrap finish">
+  <h2>Bring your first frame to life.</h2>
+  <p>We’re inviting a few households and local businesses at a time.</p>
+  <div class="actions"><a href="{{site}}/access" class="pill fr-action">Request access</a>
+    <a href="{{portal}}/">Already invited? Sign in</a>
+  </div>
+</section>

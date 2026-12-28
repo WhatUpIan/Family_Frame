@@ -1,6 +1,7 @@
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from unittest.mock import patch
 
 import httpx
@@ -107,7 +108,7 @@ class Upgrade24(unittest.TestCase):
         g = Gallery(self.f.root/folder)
         g.save(b"existing photo","Sam","Existing")
         snapshot(self.f.root,self.f.token,"test-copy")
-        with Gallery(self.f.root/"before-test-copy"/folder).connect() as db:
+        with closing(Gallery(self.f.root/"before-test-copy"/folder).connect()) as db:
             self.assertEqual(db.execute("SELECT jpeg FROM photos").fetchone()[0],b"existing photo")
         self.assertEqual(self.f.before,self.f.rows(self.f.root/"before-2.5"))
         self.assertEqual(self.f.before,self.f.rows(self.f.root))

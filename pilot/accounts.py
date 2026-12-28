@@ -1,4 +1,4 @@
-"""Private pilot logins. Email is a login name, never proof of ownership."""
+"""Private pilot logins. An email login alone never authorizes recovery."""
 import hashlib
 import re
 import secrets
@@ -10,10 +10,16 @@ from collections import deque
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+if __package__:
+    from . import security
+else:
+    import security
+
 
 class Login(BaseModel):
     email: str = Field(default="", max_length=254)
     password: str = Field(min_length=1, max_length=256)
+    confirm: str | None = Field(default=None, max_length=256)
     remember: bool = False
 
 
@@ -35,6 +41,7 @@ def setup(db, admin):
         CREATE TABLE IF NOT EXISTS spare_numbers(number TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS admin_version(version BLOB);
     """)
+    security.setup(db)
     version = hashlib.sha256(admin).digest()
     if not db.execute("SELECT 1 FROM admin_version WHERE version=?", (version,)).fetchone():
         forget(db,"admin")
@@ -43,6 +50,7 @@ def setup(db, admin):
 
 
 def forget(db, principal):
+    security.unverify(db, principal)
     db.execute("DELETE FROM sessions WHERE principal=?", (principal,))
     db.execute("DELETE FROM accounts WHERE principal=?", (principal,))
 
@@ -71,9 +79,12 @@ def mount(app, registry, identity, resolve, digest, prefix):
     lock = threading.Lock()
     workers = threading.BoundedSemaphore(2)
 
-    def check(request: Request):
+    def portal_header(request: Request):
         if request.headers.get("x-frame") != "portal":
             raise HTTPException(403)
+
+    def check(request: Request):
+        portal_header(request)
         with lock:
             now = time.monotonic()
             while attempts and attempts[0] < now-60:
@@ -82,10 +93,20 @@ def mount(app, registry, identity, resolve, digest, prefix):
                 raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
             attempts.append(now)
 
-    def issue(db, response, subject, remember):
+    def discard(db, hashed):
+        db.execute("DELETE FROM email_codes WHERE browser=?", (hashed,))
+        db.execute("DELETE FROM sessions WHERE hashed=?", (hashed,))
+
+    def issue(db, response, subject, remember, expires=None, request=None):
         raw = secrets.token_urlsafe(36)
-        ttl = 2592000 if remember else 43200
         now = int(time.time())
+        ttl = expires-now if expires is not None else (2592000 if remember else 43200)
+        if ttl <= 0:
+            raise HTTPException(401)
+        # Successful sign-in replaces just this browser's previous session,
+        # including when another tab has signed in to a different account.
+        if request and request.cookies.get("ff24"):
+            discard(db,digest(request.cookies["ff24"]))
         db.execute("DELETE FROM sessions WHERE expires<=?", (now,))
         db.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(raw),subject,now+ttl))
         response.set_cookie("ff24",raw,httponly=True,secure=True,samesite="lax",
@@ -93,13 +114,13 @@ def mount(app, registry, identity, resolve, digest, prefix):
         return {"ok":True}
 
     @app.post("/login", dependencies=[Depends(check)])
-    def login(body: Login, response: Response):
+    def login(body: Login, response: Response, request: Request):
         email = body.email.lower().strip()
         if not email:
             with registry() as db:
                 db.execute("BEGIN IMMEDIATE")
                 user = resolve(body.password.strip(), db)
-                return issue(db,response,principal(user),body.remember)
+                return issue(db,response,principal(user),body.remember,request=request)
         with registry() as db:
             row = db.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
         with workers:
@@ -110,12 +131,18 @@ def mount(app, registry, identity, resolve, digest, prefix):
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM accounts WHERE email=? AND verifier=?", (email,key)).fetchone():
                 raise HTTPException(401)
-            return issue(db,response,row["principal"],body.remember)
+            return issue(db,response,row["principal"],body.remember,request=request)
 
-    @app.post("/logout", dependencies=[Depends(check)])
+    @app.post("/logout", dependencies=[Depends(portal_header)])
     def logout(request: Request,response: Response):
+        hashed = digest(request.cookies.get("ff24",""))
+        expected = request.headers.get("x-frame-context")
         with registry() as db:
-            db.execute("DELETE FROM sessions WHERE hashed=?", (digest(request.cookies.get("ff24","")),))
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT principal FROM sessions WHERE hashed=?", (hashed,)).fetchone()
+            if expected and row and expected != row[0]:
+                raise HTTPException(412, "Your login changed in another tab. Reload to continue.")
+            discard(db,hashed)
         response.delete_cookie("ff24",path=path,secure=True,httponly=True,samesite="lax")
         return {"ok":True}
 
@@ -123,10 +150,13 @@ def mount(app, registry, identity, resolve, digest, prefix):
     def profile(user=Depends(identity)):
         with registry() as db:
             row = db.execute("SELECT email FROM accounts WHERE principal=?", (principal(user),)).fetchone()
-            return {"email":row[0] if row else ""}
+            return {"email":row[0] if row else "", "context":principal(user)}
 
     def save(body, response, user=None, request=None):
         email = body.email.lower().strip()
+        # Existing invitation, registration and recovery clients omit this field.
+        if "confirm" in body.model_fields_set and body.confirm != body.password:
+            raise HTTPException(400,"The new passwords must match.")
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email) or len(body.password.strip()) < 12:
             raise HTTPException(400,"Enter an email and at least 12 password characters.")
         salt, recovery = secrets.token_bytes(16), secrets.token_urlsafe(24)
@@ -157,25 +187,31 @@ def mount(app, registry, identity, resolve, digest, prefix):
                 elif subject != "admin":
                     db.execute("UPDATE homes SET owner=? WHERE id=?", (digest(secrets.token_urlsafe(32)),subject))
             else:
+                hashed = digest(body.key.strip())
                 row = db.execute("SELECT principal FROM accounts WHERE email=? AND recovery=?",
-                                 (email,digest(body.key.strip()))).fetchone()
+                                 (email,hashed)).fetchone()
+                if not row and body.confirm is not None:
+                    row = security.recovery_account(db,email,hashed)
                 if not row:
                     raise HTTPException(400,"Check the email and recovery key.")
                 subject = row[0]
                 db.execute("UPDATE accounts SET salt=?,verifier=?,recovery=? WHERE principal=?",
                            (salt,key,digest(recovery),subject))
+            security.invalidate(db,subject)
             db.execute("DELETE FROM sessions WHERE principal=?", (subject,))
-            issue(db,response,subject,body.remember)
+            issue(db,response,subject,body.remember,request=request)
         return {"recovery":recovery}
 
     @app.post("/activate", dependencies=[Depends(check)])
-    def activate(body: Activation,response: Response):
-        return save(body,response)
+    def activate(body: Activation,response: Response,request: Request):
+        return save(body,response,request=request)
 
     @app.post("/register", dependencies=[Depends(check)])
     def register(body: Login,response: Response,request: Request,user=Depends(identity)):
         return save(body,response,user,request)
 
     @app.post("/recover", dependencies=[Depends(check)])
-    def recover(body: Recovery,response: Response):
-        return save(body,response)
+    def recover(body: Recovery,response: Response,request: Request):
+        return save(body,response,request=request)
+
+    security.mount(app,registry,identity,check,digest,issue,workers)

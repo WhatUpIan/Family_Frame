@@ -1,0 +1,41 @@
+<details id="serviceHealth" class="panel pad" hidden>
+  <summary>Service health <span id="opsOverview"></span></summary>
+  <div class="opsToolbar">
+    <p id="opsSample" role="status"></p>
+    <button id="opsReload" class="outline">Refresh health</button>
+  </div>
+  <p id="opsError" role="alert"></p>
+  <div id="opsReport" hidden>
+    <h3>Activity across frames</h3>
+    <dl id="opsActivity" class="opsGrid"></dl>
+    <p class="hint">Downloads count picture attachments since tracking began on each frame. A check-in means a TV recently requested its slideshow.</p>
+    <ul id="opsAttention" hidden></ul>
+    <section id="opsUsageSummary" aria-labelledby="opsUsageHeading">
+      <div class="opsToolbar">
+        <h3 id="opsUsageHeading">Monthly photo usage</h3>
+        <button id="opsCsv" class="outline" type="button" disabled>Download totals CSV</button>
+      </div>
+      <p class="hint">Current month to date and previous month in UTC. Messages and attachments count when queued, even if a download fails. Reviews count when decided.</p>
+      <div id="opsUsage"></div>
+      <p id="opsCoverage" class="hint"></p>
+      <p class="hint">A dash means no history. These best-effort counts exclude blocked submissions and don’t measure carrier charges. The CSV contains totals only.</p>
+    </section>
+    <h3>Storage and backups</h3>
+    <dl id="opsSpace" class="opsGrid"></dl>
+    <label id="opsMeterLabel" hidden><span id="opsUsed"></span>
+      <meter id="opsMeter" min="0" max="100" value="0"></meter>
+    </label>
+    <p id="opsReserve"></p>
+    <p id="opsSnapshots" class="hint"></p>
+    <p class="hint">Local snapshots share the live volume. Keep a verified copy elsewhere. This page can’t check offsite backups or provider quotas.</p>
+    <h3>Frame details</h3>
+    <p>Expand a frame for saved media, monthly usage, downloads and TV activity. Both modes count toward storage, including removed photos.</p>
+    <div id="opsFrames"></div>
+  </div>
+  <section class="opsCheck">
+    <h3>Database quick check</h3>
+    <p>Read-only check of the live SQLite databases. Busy or large files may be skipped. Use a separate backup verification before restoring or upgrading.</p>
+    <button id="opsCheck" class="outline">Check databases</button>
+    <div id="opsResult" role="status"></div>
+  </section>
+</details>

@@ -5,16 +5,22 @@ import time
 
 import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
 
 class Invitation(BaseModel):
     name: str = Field(min_length=1,max_length=32)
-    cell: str = Field(pattern=r"^\+1[2-9][0-9]{9}$")
-    method: Literal["messages","telnyx"]
+    cell: str | None = Field(default=None,pattern=r"^\+1[2-9][0-9]{9}$")
+    method: Literal["messages","telnyx","link"]
     consent: bool = False
     request_id: str = Field(pattern=r"^[a-zA-Z0-9-]{16,64}$")
+
+    @model_validator(mode="after")
+    def recipient(self):
+        if (self.method=="link") != (self.cell is None):
+            raise ValueError("A cellphone is required only for a text invitation.")
+        return self
 
 
 def setup(db):
@@ -47,7 +53,7 @@ def prepare(db, home, number, body, base, reserved, digest, verified, personal=T
     name = body.name.strip()
     if not name or not base:
         raise HTTPException(400,"Check the contact name and public domain.")
-    if body.cell == reserved or db.execute("SELECT 1 FROM homes WHERE number=?", (body.cell,)).fetchone():
+    if body.cell and (body.cell == reserved or db.execute("SELECT 1 FROM homes WHERE number=?", (body.cell,)).fetchone()):
         raise HTTPException(409,"Enter the person’s own cellphone, separate from the gallery number.")
     if db.execute("SELECT 1 FROM accounts WHERE principal=?", (home,)).fetchone():
         raise HTTPException(409,"This family has already activated its account.")
@@ -67,7 +73,7 @@ def prepare(db, home, number, body, base, reserved, digest, verified, personal=T
         db.execute("DELETE FROM senders WHERE home=? AND number=? AND name=?",
                    (home,previous["cell"],previous["name"]))
     added = 0
-    if personal:
+    if personal and body.cell:
         added = db.execute("INSERT OR IGNORE INTO senders VALUES(?,?,?)",(home,body.cell,name)).rowcount
     if personal and previous and previous["cell"]==body.cell and previous["added"]:
         added |= db.execute("UPDATE senders SET name=? WHERE home=? AND number=? AND name=?",
@@ -76,17 +82,19 @@ def prepare(db, home, number, body, base, reserved, digest, verified, personal=T
     db.execute("UPDATE homes SET owner=? WHERE id=?", (digest(secrets.token_urlsafe(32)),home))
     db.execute("DELETE FROM sessions WHERE principal=?", (home,))
     token = secrets.token_urlsafe(32)
-    state = "Draft ready" if body.method=="messages" else "Sending"
+    state = {"messages":"Draft ready","link":"Link ready","telnyx":"Sending"}[body.method]
     db.execute("INSERT INTO invite_requests VALUES(?,?,?,?,?,?)",
                (body.request_id,home,now,body.method,body.cell,int(body.consent)))
     db.execute("INSERT OR REPLACE INTO invitations VALUES(?,?,?,?,?,?,NULL,?,?,?)",
                (home,name,body.cell,digest(token),now+48*3600,state,added,body.method,now))
     text = f"Family Frame: Save {number} for photos. Activate within 48 hours: {base}/#invite={token}"
+    if body.method=="link":
+        text = f"Your private Framelee invitation is ready. Activate it within 48 hours at {base}/#invite={token}"
     return dict(number=number,cell=body.cell,message=text,state=state)
 
 
 def deliver(registry, result, body, digest):
-    if body.method=="messages":
+    if body.method!="telnyx":
         return result
     text = result["message"]
     hashed = digest(text.split("#invite=")[1])

@@ -1,0 +1,77 @@
+<section class="showcase" id="demo" data-theme="dark" aria-labelledby="demoTitle">
+  <div class="wrap demoGrid">
+    <div class="demoIntro">
+      <p class="kicker">Interactive demo</p>
+      <h2 id="demoTitle">Try the view from the couch.</h2>
+      <p id="demoHint">Flip through a sample family album. Try a frame style or hide the captions.</p>
+      <div class="modePicker" role="group" aria-label="Demo mode">
+        <button type="button" aria-pressed="true" id="demoPersonal">Personal</button>
+        <button type="button" aria-pressed="false" id="demoBusiness">Business</button>
+      </div>
+      <div id="demoHomeActions" class="demoSettings">
+        <label>Frame style<select id="demoFrame">
+          <option value="edge">Edge to edge</option>
+          <option value="white">Gallery white</option>
+          <option value="oak">Natural oak</option>
+          <option value="gold">Classic gold</option>
+        </select></label>
+        <label class="sampleCheck"><input type="checkbox" checked id="demoCaptions"> Show captions</label>
+        <div class="localDemo">
+          <input type="file" id="demoFile" accept="image/jpeg,image/png,image/webp" hidden>
+          <button class="demoLink" id="demoChoose" aria-describedby="demoLocalHelp">Try your own photo</button>
+          <p id="demoLocalHelp">Stays on this device. JPEG, PNG or WebP up to 10 MB.</p>
+          <p role="status" id="demoFileStatus"></p>
+          <div id="demoLocalView" hidden>
+            <label>Try a caption<input id="tryCaption" maxlength="54" autocomplete="off" placeholder="A moment to remember"></label>
+            <button class="demoLink" id="clearDemoLocal">Clear my photo</button>
+          </div>
+        </div>
+      </div>
+      <div id="demoShopActions" class="demoSettings" hidden>
+        <label>Example venue<select id="demoVenue">
+          <option value="cafe">Café</option>
+          <option value="restaurant">Restaurant</option>
+          <option value="office">Dental office</option>
+          <option value="salon">Salon</option>
+          <option value="event">Special event</option>
+        </select></label>
+        <div class="approval">
+          <img src="/manage/brand/friends.jpg" loading="lazy" width="80" height="80" alt="Guest photo of friends on a hike">
+          <div><p id="demoQueue" role="status">A photo is waiting for review.</p>
+            <button id="approveDemo">Approve sample</button>
+          </div>
+        </div>
+        <label class="sampleCheck"><input type="checkbox" checked id="demoMark"> Show watermark</label>
+        <details id="customizeDemo">
+          <summary>Try your name and message</summary>
+          <label>Business name<input id="tryBrand" maxlength="24" autocomplete="off" placeholder="Sunroom Coffee"></label>
+          <label>Slide headline<input id="tryOffer" maxlength="34" autocomplete="off" placeholder="Fresh out of the oven."></label>
+          <button class="demoLink" id="resetSample">Reset example</button>
+        </details>
+      </div>
+    </div>
+    <div>
+      <div class="tvSample" id="tvSample" data-edge="edge">
+        <div class="tvImage">
+          <img src="/manage/brand/family.jpg" loading="lazy" width="1536" height="1024" alt="A grandmother and child making pasta" id="demoPhoto">
+          <div id="samplePromo" hidden>
+            <span>Sunroom Coffee</span>
+            <strong>Fresh out<br>of the oven.</strong>
+            <span>Warm croissants every morning</span>
+          </div>
+          <div id="sampleMark" hidden>Sunroom<br>Coffee</div>
+          <div id="sampleCaption"><strong>Jo</strong><span>Pasta Sunday</span></div>
+        </div>
+      </div>
+      <div class="playBar">
+        <div role="group" aria-label="Slideshow controls">
+          <button id="demoPrev" aria-label="Previous sample slide">←</button>
+          <button id="demoPlay">Play</button>
+          <button id="demoNext" aria-label="Next sample slide">→</button>
+        </div>
+        <span id="demoCount" aria-live="polite">1 / 2</span>
+      </div>
+      <p class="sampleNote">This demo runs in your browser. It doesn’t upload your photo, save edits or connect to a TV.</p>
+    </div>
+  </div>
+</section>

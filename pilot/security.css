@@ -1,0 +1,44 @@
+#securityButton { color: var(--fr-text); margin-left: auto }
+#securityButton:not([hidden]) + #exit { margin-left: 0 }
+#closeSecurity { float: right; color: inherit; margin: -.6rem -.5rem .2rem .5rem }
+#accountEmail { color: var(--fr-link); font-weight: 650 }
+#securityPanel { width: min(92%,30rem); max-height: 92dvh }
+#accessPanel { width: min(94%,32rem); max-height: 92dvh; overflow-y: auto }
+#accessPanel h3 { margin-top: 1.4rem }
+#accessPanel p { margin-block: .7rem; line-height: 1.5 }
+#closeAccess { float: right; margin: -.65rem -.6rem .25rem .5rem }
+#accessFrame { color: var(--fr-link); font-weight: 650 }
+#assistStatus { color: var(--fr-text) }
+#assistStatus:empty { display: none }
+#assistStatus.warning,#replaceAccess summary,#resetAccess { color: var(--fr-error) }
+#replaceAccess { border-top: 1px solid var(--line); margin-top: 1.4rem; padding-top: 1rem }
+#replaceAccess summary { font-size: 1rem }
+#resetAccess:disabled { cursor: default; opacity: .6 }
+#browserSummary { background: var(--quiet); padding: 1rem; border-radius: 1rem; margin-block: 1.3rem .8rem }
+#sessionExpiry { margin-top: .25rem }
+#securityMenu > button {
+  display: flex; justify-content: space-between; border-radius: 0; width: 100%; text-align: left;
+  border-bottom: 1px solid var(--line); background: transparent; color: inherit; padding: 1rem .2rem;
+}
+#securityMenu > button:hover { color: var(--fr-link) }
+#securityMenu > button::after { content: "→"; color: var(--fr-link); font-size: 1.25rem }
+#securityExplanation,#securityStatus:not(:empty),#accountScope { margin-top: 1rem }
+#securityStatus { font-weight: 650; color: var(--fr-success) }
+#securityStatus.warning { color: var(--fr-error) }
+#verificationForm { margin-top: 1rem }
+#mailRecovery { margin-top: -.8rem }
+#requestReset { width: auto; padding-left: 0 }
+#resetStatus { font-size: .93rem }
+#updatedPassword { padding: 0; margin: 0; border: 0; min-width: 0 }
+#updatedPassword label:first-child { margin-top: 0 }
+.securityActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .75rem }
+.securityActions button { width: auto }
+@media (max-width: 36rem) {
+  #securityButton span { display: none }
+  #securityButton { padding: 0; width: 2.75rem }
+  #securityButton .icon { width: 1.4rem; height: 1.4rem }
+  header:has(#securityButton:not([hidden])) { column-gap: .35rem }
+  #securityPanel { padding: min(1.2rem,5vw) }
+  .securityActions { gap: .4rem }
+  .securityActions button { padding-inline: .8rem }
+}

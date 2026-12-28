@@ -1,0 +1,20 @@
+<div class="requestPanel">
+  <noscript><p>Turn on JavaScript to send a request through this form.</p></noscript>
+  <form id="inquiry" method="post" action="/manage/inquiries" hidden>
+    <label>Your name<input name="name" required autocomplete="name" maxlength="70"></label>
+    <label>Email for replies<input name="email" required type="email" autocomplete="email" maxlength="254"></label>
+    <label><span id="topicLabel">I’m interested in</span><select name="topic" id="inquiryTopic" required></select></label>
+    <label><span id="messageLabel">Tell us about your setup (optional)</span>
+      <textarea name="message" id="inquiryText" rows="4" maxlength="1200"></textarea></label>
+    <label class="leaveEmpty" aria-hidden="true">Leave empty<input name="company_site" tabindex="-1" autocomplete="off" maxlength="256"></label>
+    <label class="sampleCheck"><input type="checkbox" name="consent" required><span>Framelee can contact me by email about this request. <a href="{{site}}/privacy">How my information is used</a></span></label>
+    <p id="formError" role="alert" hidden></p>
+    <button id="submitInquiry">Request access</button>
+  </form>
+  <div id="inquirySuccess" tabindex="-1" hidden role="status">
+    <img src="/manage/brand/ee.svg" width="70" height="39" alt="">
+    <h2>Request received.</h2><p id="receipt"></p>
+    <p id="reference"></p>
+    <a href="{{site}}/" class="pill ink">Back to Framelee</a>
+  </div>
+</div>

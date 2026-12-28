@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Guest photo review · Framelee</title>
+  <link rel="icon" href="../brand/icon-orange.svg">
+  <link rel="stylesheet" href="../brand/base.css">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../staff.css">
+</head>
+<body>
+  <header>
+    <span class="brand"><img src="../brand/wordmark-on-dark.svg" alt="Framelee" width="708" height="140"></span>
+    <strong>Staff review</strong>
+    <button id="leave" class="plain" hidden>Sign out</button>
+  </header>
+  <main>
+    <p id="error" role="alert" hidden></p>
+    <section id="entrance" class="panel pad" hidden>
+      <h1 id="welcome">Reviewer sign-in</h1>
+      <p id="staffHint">Sign in to check photos sent by guests before they appear on TV.</p>
+      <form id="access">
+        <label id="userLabel">Reviewer username
+          <input id="username" autocomplete="username" autocapitalize="none" maxlength="64" required>
+        </label>
+        <label><span id="passwordLabel">Password</span>
+          <input id="password" type="password" autocomplete="current-password" maxlength="256" required>
+        </label>
+        <button id="enter">Sign in</button>
+      </form>
+      <button id="usedInvitation" class="plain" hidden>Already joined? Sign in instead</button>
+      <p class="hint">Need a new login? Ask the frame owner for a fresh reviewer invitation.</p>
+    </section>
+    <section id="desk" hidden>
+      <div class="heading">
+        <div>
+          <h1>Guest photos</h1>
+          <p id="identity"></p>
+        </div>
+        <button id="refresh" class="outline">Refresh queue</button>
+      </div>
+      <div id="welcomeReviewer" class="panel pad" hidden>
+        <strong>Save your reviewer username</strong>
+        <code id="newUsername"></code>
+        <p>Bookmark this page and use this username and your password next time.</p>
+        <button class="plain" id="dismiss">Got it</button>
+      </div>
+      <p>Only approve photos you have permission to show in public. Check each caption for names and private details.</p>
+      <p id="queueStatus" role="status"></p>
+      <div id="requests" class="cards"></div>
+      <dialog id="inspect" aria-label="Photo under review">
+        <img id="reviewPhoto" alt="Guest submission">
+        <button id="closePhoto">Close</button>
+      </dialog>
+    </section>
+    <noscript><p>Enable JavaScript to use photo review.</p></noscript>
+  </main>
+  <script src="../staff.js"></script>
+</body>
+</html>

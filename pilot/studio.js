@@ -3,6 +3,8 @@ function frameStudio(){
   const base='/business';
   const copy=Object.fromEntries(['sendHow','sendHint','emptyHint'].map(id=>[id,$(id).textContent]));
   let active=false, savedLogo=null, logo=null, background=null, generation=0;
+  let number=null, timer, reviewRequest=0, promoRequest=0, promoSnapshot='';
+  const cards=new Map();
   const urls=new Set();
   const objectURL=blob=>{
     const url=URL.createObjectURL(blob);
@@ -20,7 +22,7 @@ function frameStudio(){
   $('newMode').onchange=contactHint;
   $('switchMode').onclick=action(async()=>{
     const warning=active?
-      'Return to Personal? All connected TVs will show your family gallery. Make sure every display is private. Business photos, reviews and slides will stay saved.':
+      'Return to Personal? TVs set to “Follow this frame” or “Personal only” will show family photos. “Business only” TVs go dark when they refresh. Take down guest cards and check that every display is private first. Staff sessions end and Business content stays saved.':
       'Switch to Business? Anyone can text this number. Only reviewed photos and your promotions will appear. Your family gallery and sender list stay saved. Wait for every TV to refresh before showing it in public.';
     if(!confirm(warning))return;
     await api('/mode','PUT',{mode:active?'personal':'business'});
@@ -71,16 +73,17 @@ function frameStudio(){
     return file;
   }
   $('logoFile').onchange=async()=>{
+    const current=generation;
     const file=$('logoFile').files[0];
     if(logo && logo!==savedLogo)release(logo.src);
     logo=savedLogo;
     try{
       if(file){
         const next=await loadAsset(validate(file));
-        if($('logoFile').files[0]===file)logo=next;
+        if(current===generation && $('logoFile').files[0]===file)logo=next;
         else release(next.src);
       }
-    }catch(e){ $('logoFile').value=''; error(e); }
+    }catch(e){ if(current===generation){$('logoFile').value=''; error(e);} }
     preview();
   };
   function notice(message){
@@ -88,21 +91,25 @@ function frameStudio(){
     $('studioStatus').scrollIntoView({block:'nearest'});
   }
   $('branding').onsubmit=action(async()=>{
+    const current=generation;
     const file=$('logoFile').files[0];
     if(!file && !savedLogo)throw new Error('Choose a logo to use as your watermark.');
     if(file){
       await api(base+'/logo','PUT',validate(file));
+      if(current!==generation)return;
       if(savedLogo)release(savedLogo.src);
       savedLogo=logo;
       $('logoFile').value='';
       $('removeLogo').hidden=false;
     }
     await api(base,'PUT',{corner:$('corner').value,scale:+$('scale').value,opacity:+$('opacity').value});
-    notice('Watermark saved. Your TVs will update on their next refresh.');
+    if(current===generation)notice('Watermark saved. Your TVs will update on their next refresh.');
   });
   $('removeLogo').onclick=action(async()=>{
     if(!confirm('Remove the watermark from your TV photos?'))return;
+    const current=generation;
     await api(base+'/logo','DELETE');
+    if(current!==generation)return;
     if(logo)release(logo.src);
     if(savedLogo)release(savedLogo.src);
     savedLogo=logo=null;
@@ -112,16 +119,16 @@ function frameStudio(){
     notice('Watermark removed.');
   });
   $('rotation').onsubmit=action(async()=>{
+    const current=generation;
     await api(base+'/rotation','PUT',{frequency:+$('frequency').value});
-    notice('Rotation saved. Any remaining promotions play at the end of the slideshow.');
+    if(current===generation)notice('Rotation saved. Any remaining promotions play at the end of the slideshow.');
   });
+  const venue=frameVenue({loadAsset,objectURL,release,refreshPromos,updateQueue,notice});
+  $('promoForm').querySelector('button').textContent='Review & publish →';
   $('promoForm').onsubmit=action(async()=>{
     const title=$('promoTitle').value.trim();
     if(!title)throw new Error('Give your promotion a title.');
-    await api(base+'/promotions?title='+encodeURIComponent(title),'POST',validate($('promoFile').files[0]));
-    $('promoForm').reset();
-    await refreshPromos();
-    notice('Published. This slide will appear on your TVs at the next refresh.');
+    venue.upload(title,validate($('promoFile').files[0]));
   });
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries)if(entry.isIntersecting){
@@ -130,14 +137,22 @@ function frameStudio(){
     }
   },{rootMargin:'200px'});
   async function fetchImage(img){
+    if(!img.isConnected || img.dataset.loading || img.src)return;
+    img.dataset.loading='yes';
+    const current=generation;
     try{
       const blob=await api(img.dataset.path,'GET',undefined,true);
-      if(!img.isConnected)return;
+      if(current!==generation || !img.isConnected)return;
       img.src=objectURL(blob);
       await img.decode();
-      const approve=img.closest('article')?.querySelector('.approve');
-      if(approve)approve.disabled=false;
-    }catch{ img.alt='Image unavailable. Refresh to try again.'; }
+      if(current!==generation || !img.isConnected)return;
+      const card=img.closest('article'), approve=card?.querySelector('.approve');
+      if(approve && !card.dataset.busy)approve.disabled=false;
+    }catch{
+      release(img.src);
+      img.removeAttribute('src');
+      img.alt='Image unavailable. Refresh to try again.';
+    }finally{delete img.dataset.loading;}
   }
   function thumbnail(path,alt){
     const img=node('img');
@@ -154,82 +169,194 @@ function frameStudio(){
     $(id).replaceChildren();
   }
   function promotions(items){
+    const count=items.filter(item=>item.eligible).length;
+    $('rotationSummary').hidden=!items.length;
+    $('rotationSummary').textContent=count+' of '+countLabel(items.length,'promotion')+' in rotation';
+    $('emptyHint').textContent=items.length?
+      (count?'Your promotions can play on their own. Choose Preview slideshow to see them.':'Your promotions are paused or outside their scheduled hours. Check Business to make changes.'):
+      'Approve a guest submission in Review or publish a promotional slide under Business.';
+    const snapshot=JSON.stringify(items);
+    if(promoSnapshot===snapshot)return;
+    promoSnapshot=snapshot;
     clearCards('promos');
     for(const item of items){
       const path=base+'/promotions/'+item.id;
       const card=node('article',null,'promo');
+      const picture=thumbnail(path,item.title);
+      const timing=button('Schedule',()=>venue.edit({...item,preview:picture.src}));
+      timing.classList.add('planButton');
+      const state=item.invalid_schedule?'Check schedule':!item.active?'Paused':item.eligible?'In rotation':'Outside schedule';
       const info=node('div');
-      info.append(node('strong',item.title),node('p',item.active?'Active':'Paused'),
+      info.append(node('strong',item.title),node('p',state,item.eligible?'onRotation':item.invalid_schedule?'promoProblem':''),
+        node('p',venue.describe(item.schedule),'promotionRule'),timing,
         button(item.active?'Pause':'Resume',async()=>{
-          await api(path,'PUT',{active:!item.active});
-          await refreshPromos();
+          const current=generation;
+          await api(path,'PUT',{active:!item.active,version:item.version});
+          if(current===generation)await refreshPromos();
         }),button('Delete',async()=>{
           if(!confirm('Permanently delete “'+item.title+'” from this frame?'))return;
-          await api(path,'DELETE');
-          await refreshPromos();
+          const current=generation;
+          await api(path+'?version='+encodeURIComponent(item.version),'DELETE');
+          if(current===generation)await refreshPromos();
         }));
-      card.append(thumbnail(path,item.title),info);
+      card.append(picture,info);
       $('promos').append(card);
     }
   }
   async function refreshPromos(){
-    promotions((await api(base)).promotions);
+    const current=++promoRequest;
+    const state=await api(base);
+    if(current===promoRequest && belongs(state))promotions(state.promotions);
+  }
+  function addReview(item){
+    const path=base+'/review/'+item.id;
+    const card=node('article',null,'panel pad');
+    const label=node('label','Public caption');
+    const caption=node('input');
+    caption.maxLength=100;
+    caption.dataset.key=item.id;
+    caption.value=item.caption || '';
+    label.append(caption);
+    const picture=thumbnail(path,'Guest submission');
+    const inspect=button('',async()=>{
+      if(!picture.naturalWidth)return;
+      $('reviewPhoto').src=picture.src;
+      $('inspect').showModal();
+    });
+    inspect.className='inspect';
+    inspect.setAttribute('aria-label','Enlarge guest photo');
+    inspect.append(picture);
+    const approve=button('Approve',()=>decide(true));
+    approve.disabled=true;
+    approve.className='approve';
+    const reject=button('Reject',()=>decide(false));
+    async function decide(publish){
+      if(!publish && !confirm('Reject and permanently discard this submission?'))return;
+      const current=generation;
+      const other=publish ? reject : approve;
+      card.dataset.busy='yes';
+      other.disabled=true;
+      let handled=false;
+      try{
+        if(publish)await api(path,'POST',{caption:caption.value});
+        else await api(path,'DELETE');
+      }catch(e){
+        if(current!==generation)return;
+        if(e.status!==404)throw e;
+        handled=true;
+      }finally{
+        delete card.dataset.busy;
+        other.disabled=!publish && !picture.naturalWidth;
+      }
+      if(current!==generation)return;
+      ++reviewRequest;
+      removeReview(item.id);
+      await refresh();
+      if(handled && current===generation)$('queueStatus').textContent='Someone already reviewed this photo. '+$('queueStatus').textContent;
+    }
+    card.append(inspect,label,approve,reject);
+    $('requests').append(card);
+    cards.set(item.id,{card,picture});
+  }
+  function removeReview(key){
+    const entry=cards.get(key);
+    if(!entry)return;
+    const {card,picture}=entry;
+    const focused=card.contains(document.activeElement);
+    const sibling=card.nextElementSibling || card.previousElementSibling;
+    if(picture.src && $('reviewPhoto').src===picture.src)$('inspect').close();
+    observer.unobserve(picture);
+    release(picture.src);
+    card.remove();
+    cards.delete(key);
+    if(focused)(sibling?.querySelector('.inspect') || $('checkQueue')).focus({preventScroll:true});
   }
   function reviews(state){
-    // Retain any caption edits on other cards when one review is submitted.
-    const drafts=new Map(Array.from($('requests').querySelectorAll('input'),el=>[el.dataset.key,el.value]));
-    clearCards('requests');
+    // Append arrivals in place. Existing inputs, focus, selection, image URLs
+    // and an open inspection dialog survive both manual and automatic checks.
+    const pending=new Set(state.pending.map(item=>item.id));
+    for(const key of cards.keys())if(!pending.has(key))removeReview(key);
+    for(const item of state.pending)if(!cards.has(item.id))addReview(item);
+    venue.syncHours(state.expiry_hours);
     const n=state.pending.length;
     $('badge').textContent=n;
     const warning=state.low_space?'Storage is low. New submissions are paused. Contact your administrator. ':
       n+state.processing>=state.capacity?'Inbox full. Review photos to accept new submissions. ':'';
-    $('queueStatus').textContent=warning+(n?countLabel(n,'photo')+' awaiting review.':'You’re all caught up.')+
-      (state.processing?' Processing '+state.processing+' more. Refresh in a moment.':'');
-    for(const item of state.pending){
-      const path=base+'/review/'+item.id;
-      const card=node('article',null,'panel pad');
-      const label=node('label','Public caption');
-      const caption=node('input');
-      caption.maxLength=100;
-      caption.dataset.key=item.id;
-      caption.value=drafts.get(item.id)??item.caption;
-      label.append(caption);
-      const picture=thumbnail(path,'Guest submission');
-      const inspect=button('',async()=>{
-        if(!picture.naturalWidth)return;
-        $('reviewPhoto').src=picture.src;
-        $('inspect').showModal();
-      });
-      inspect.className='inspect';
-      inspect.setAttribute('aria-label','Enlarge guest photo');
-      inspect.append(picture);
-      const approve=button('Approve',async()=>{
-        await api(path,'POST',{caption:caption.value});
-        await refresh();
-      });
-      approve.disabled=true;
-      approve.className='approve';
-      const reject=button('Reject',async()=>{
-        if(!confirm('Reject and permanently discard this submission?'))return;
-        await api(path,'DELETE');
-        await refresh();
-      });
-      card.append(inspect,label,approve,reject);
-      $('requests').append(card);
+    const status=warning+(n?countLabel(n,'photo')+' awaiting review.':'You’re all caught up.')+
+      (state.processing?' Processing '+state.processing+' more.':'')+' Updates automatically.'+
+      (state.expiry_hours?' New approvals move to Removed photos after '+countLabel(state.expiry_hours,'hour')+'.':'');
+    if($('queueStatus').textContent!==status)$('queueStatus').textContent=status;
+  }
+  function belongs(state){
+    if(!active)return false;
+    if(state.number===number)return true;
+    clear();
+    error(new Error('Your active frame changed. Reload to see its dashboard.'));
+    return false;
+  }
+  function schedulePoll(){
+    clearTimeout(timer);
+    if(active && !document.hidden)timer=setTimeout(updateQueue,section==='review'?8000:30000);
+  }
+  async function updateQueue(){
+    clearTimeout(timer);
+    if(!active || document.hidden)return;
+    const request=++reviewRequest;
+    const promos=section==='studio'?++promoRequest:null;
+    try{
+      const state=await api(promos?base:base+'/review');
+      if(request===reviewRequest && belongs(state)){
+        reviews(state);
+        if(promos===promoRequest)promotions(state.promotions);
+      }
+    }catch(e){
+      if(request!==reviewRequest)return;
+      if([401,403,409].includes(e.status)){clear();error(e);return;}
+      $('queueStatus').textContent='Couldn’t check for new photos. We’ll retry automatically.';
+    }finally{
+      if(request===reviewRequest)schedulePoll();
     }
   }
   $('inspect').onclose=()=>$('reviewPhoto').removeAttribute('src');
-  $('checkQueue').onclick=action(refresh);
-
-  async function setup(a){
-    active=a.mode==='business';
-    const current=++generation;
+  $('checkQueue').onclick=action(async()=>{
+    for(const {picture} of cards.values())if(!picture.src)observer.observe(picture);
+    await updateQueue();
+  });
+  $('reviewTab').addEventListener('click',updateQueue);
+  $('studioTab').addEventListener('click',()=>queueMicrotask(updateQueue));
+  document.addEventListener('visibilitychange',updateQueue);
+  function clear(){
+    active=false;
+    number=null;
+    ++generation;
+    ++reviewRequest;
+    ++promoRequest;
+    promoSnapshot='';
+    venue.clear();
+    clearTimeout(timer);
+    if($('inspect').open)$('inspect').close();
+    $('reviewPhoto').removeAttribute('src');
     observer.disconnect();
+    cards.clear();
+    clearCards('requests');
+    clearCards('promos');
     for(const url of urls)release(url);
     savedLogo=logo=background=null;
     $('branding').reset();
     $('promoForm').reset();
+    $('rotation').reset();
     $('studioStatus').textContent='';
+    $('queueStatus').textContent='';
+    $('badge').textContent='0';
+    $('reviewTab').hidden=$('tools').hidden=true;
+    preview();
+  }
+  async function setup(a){
+    const same=active && a.mode==='business' && a.number===number;
+    if(!same)clear();
+    active=a.mode==='business';
+    number=active?a.number:null;
+    const current=generation;
     $('enrollMode').hidden=!admin;
     contactHint();
     $('reviewTab').hidden=$('tools').hidden=!active;
@@ -242,20 +369,23 @@ function frameStudio(){
       'Anyone can text this number. Approve guest photos in Review. Your Personal gallery stays private.':
       'Only approved senders can add photos. For a public display, switch to Business to review guest photos, add your logo and publish promotional slides. Each mode has its own gallery.';
     $('sendHow').textContent=active?'Guests can text a photo and a short caption to this number.':copy.sendHow;
-    $('sendHint').textContent=active?'Open Review and refresh the queue to approve new photos for display.':copy.sendHint;
-    $('emptyHint').textContent=active?'Approve a guest submission in Review or publish a promotional slide under Business.':copy.emptyHint;
+    $('sendHint').textContent=active?'Open Review to approve guest photos. The queue updates automatically.':copy.sendHint;
+    $('addAction').textContent=active?'Text a photo':'Add photos';
     if(!active){
-      clearCards('requests');
-      clearCards('promos');
-      preview();
+      $('rotationSummary').hidden=true;
+      $('rotationSummary').textContent='';
+      $('emptyHint').textContent=copy.emptyHint;
       return;
     }
+    const queue=++reviewRequest, promos=++promoRequest;
     const settings=await api(base);
-    if(current!==generation)return;
+    if(current!==generation || !belongs(settings))return;
+    if(!same)venue.setup(settings);
+    if(queue===reviewRequest){reviews(settings);schedulePoll();}
+    if(promos===promoRequest)promotions(settings.promotions);
+    if(same)return;
     for(const name of ['scale','opacity','corner','frequency'])$(name).value=settings[name];
     $('removeLogo').hidden=!settings.logo;
-    reviews(settings);
-    promotions(settings.promotions);
     if(settings.logo){
       const img=await loadAsset(await api(base+'/logo','GET',undefined,true));
       if(current!==generation){release(img.src);return;}
@@ -270,5 +400,5 @@ function frameStudio(){
       if(current===generation && img.isConnected){background=img;preview();}
     }).catch(()=>{});
   }
-  return {setup,contactHint,previewPhoto};
+  return {setup,contactHint,previewPhoto,clear,updateQueue};
 }

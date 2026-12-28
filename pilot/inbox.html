@@ -1,0 +1,20 @@
+<details id="inquiryPanel" class="panel pad" hidden>
+  <summary>Access &amp; support <span id="openRequests"></span><span id="newRequests"></span></summary>
+  <p id="inboxUpdate" hidden role="status">Requests have changed. Save your notes and refresh to see the latest.</p>
+  <div class="inboxTools">
+    <label>Show<select id="requestKind">
+      <option value="all">All requests</option><option value="access">Access</option><option value="support">Support</option>
+    </select></label>
+    <label>Status<select id="requestState">
+      <option value="open">Open</option><option value="new">New</option><option value="reviewing">In review</option>
+      <option value="invited">Invited</option><option value="closed">Closed</option><option value="all">All statuses</option>
+    </select></label>
+    <label>Reference<input id="requestRef" maxlength="10" inputmode="text" placeholder="Receipt code" autocomplete="off"></label>
+    <button id="inboxSearch" class="outline">Find</button>
+    <button id="inboxReload" class="plain">Refresh</button>
+  </div>
+  <p id="inboxStatus" role="status"></p>
+  <div id="inboxList"></div>
+  <div class="inboxPager" hidden><button id="prevRequests" class="plain">← Previous</button><p id="pageRequests"></p><button id="nextRequests" class="plain">Next →</button></div>
+  <p class="hint">Treat contact details as unverified. Never share a password or access link until you know who’s asking. Changes to notes and status stay private.</p>
+</details>

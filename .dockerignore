@@ -1,0 +1,22 @@
+# Restrict the build context to the deployed app and operator tools.
+*
+!Dockerfile
+!requirements.txt
+!main.py
+!gallery.py
+!upgrade.py
+!backup_tool.py
+!release_check.py
+!channel.zip
+!pilot/
+!pilot/**
+pilot/**/__pycache__/
+pilot/**/*.pyc
+pilot/**/*.sqlite*
+pilot/**/tv-token
+pilot/**/.env*
+pilot/**/before-*
+pilot/**/households-v2/
+pilot/**/private/
+pilot/**/*.fbackup
+pilot/**/test_*.py

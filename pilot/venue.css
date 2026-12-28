@@ -1,0 +1,122 @@
+/* Business mode and printable guest card */
+#businessGuide { margin-bottom: var(--gap); padding: 0 1.25rem }
+#businessGuide summary { padding-block: .9rem; margin: 0 }
+#businessGuide > p { font-size: .94rem }
+.businessRoutes { display: grid; gap: .7rem; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 1rem 0 1.25rem }
+.businessRoutes button {
+  display: block; text-align: left; padding: .9rem; border-radius: .85rem;
+  background: var(--quiet); color: var(--fr-link);
+}
+.businessRoutes button:hover strong { text-decoration: underline; text-underline-offset: .2em }
+.businessRoutes strong { font-weight: 750 }
+.businessRoutes span {
+  display: block; margin-top: .35rem; color: var(--fr-secondary); font-size: .9rem;
+  line-height: 1.4; font-weight: 450; letter-spacing: normal;
+}
+@media (max-width: 66rem) {
+  .businessRoutes { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #guideScreens { grid-column: 1 / -1 }
+}
+@media (max-width: 32rem) {
+  #businessGuide { padding-inline: 1rem }
+  .businessRoutes { gap: .6rem; padding-bottom: 1rem }
+  .businessRoutes button { padding: .75rem }
+}
+@media (max-width: 22rem) {
+  .businessRoutes { grid-template-columns: 100% }
+}
+#venue { margin-bottom: var(--gap); align-items: stretch }
+#venue > section { display: flex; flex-direction: column; justify-content: center }
+.guestIntro { display: grid; gap: var(--gap); grid-template-columns: minmax(0,1fr) 30%; align-items: center }
+#guestLine { display: block; margin: .8rem 0; letter-spacing: -.025em; font-size: 1.25rem }
+#guestThumb { width: 100%; border-radius: .5rem; box-shadow: 0 .6rem 1.3rem #0004 }
+#expiryForm,#reviewerForm {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .75rem;
+  border-top: 1px solid var(--line); padding-top: 1.2rem; margin-top: var(--gap);
+}
+#expiryForm label,#reviewerForm label { flex: 1 1 14rem; margin: 0 }
+#expiryForm button,#reviewerForm button { width: auto; min-height: 3.1rem }
+#expiryStatus { color: var(--fr-success) }
+#expiryStatus:empty,.venueError:empty,.promotionRule:empty { display: none }
+#templateSample,#slideCanvas { width: 100%; height: auto; display: block; border-radius: .85rem; background: var(--fr-background) }
+#templateSample { margin-block: 1.25rem }
+.venueHeading,.venueButtons,.planPreview { display: flex; align-items: center; gap: .8rem }
+.venueButtons { flex-wrap: wrap }
+.venueHeading { justify-content: space-between; margin-bottom: 1.2rem }
+.venueHeading h2 { margin: 0 }
+.venueHeading button.plain { color: var(--fr-text) }
+#venue dialog { max-height: 94vh; max-height: 94dvh; overscroll-behavior: contain }
+#guestCardDialog { width: min(94%,32rem); text-align: center }
+#guestCardDialog .venueButtons { justify-content: center; margin-top: 1rem }
+#guestCard { display: block; margin-inline: auto; width: min(100%,38vh,22rem); height: auto; border-radius: .5rem }
+#staffTools { grid-column: 1 / -1 }
+#staffTools summary { font-size: 1.25rem; letter-spacing: -.03em }
+#staffTools > :not(summary) { max-width: 46rem }
+#reviewerForm { border: 0; padding: 0; margin-top: 1rem }
+#reviewerInvite { background: var(--fr-background); margin-top: 1rem }
+#reviewerInvite p { margin-block: .5rem 1rem }
+#reviewerInvite .hint:empty { display: none }
+#manualReviewer,#reviewerAddress { user-select: all }
+.reviewerHeading { display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem }
+#reviewerList button.plain { color: var(--fr-error) }
+#reviewerStatus:not(:empty) { margin-top: 1rem; color: var(--fr-link) }
+.guest-print { display: none }
+@media print {
+  body.print-card { background: white }
+  body.print-card > :not(.guest-print),body.print-card dialog,body.print-card dialog::backdrop { display: none !important }
+  body.print-card > .guest-print { display: block; width: 4in; height: auto; max-width: 100%; margin: auto; print-color-adjust: exact }
+}
+
+/* Keep the artwork legible while editing on phones. */
+#designDialog { width: min(95%,66rem) }
+.designLayout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(18rem,1fr); gap: var(--gap) }
+.designStage { align-self: center; text-align: center }
+#designForm label:first-child { margin-top: 0 }
+.venueError { color: var(--fr-error); margin-block: .75rem }
+.planPreview { margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line) }
+.planPreview img { width: 34%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: .5rem; background: #111 }
+.planPreview p.hint { margin-top: .15rem }
+#planDialog { width: min(94%,32rem) }
+#planForm fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+#planForm legend { font-size: .95rem; padding: 0; font-weight: 600; margin: 1rem 0 .5rem }
+#planForm .check { min-height: 2.75rem; margin-block: .5rem; cursor: pointer }
+#planForm label:not(.check) { margin-block: .6rem 0 }
+#planForm .hint { margin-top: .45rem }
+#planDays { display: grid; gap: .3rem; grid-template-columns: repeat(7,minmax(0,1fr)) }
+#planDays label:not(.check) { margin: 0; position: relative; cursor: pointer }
+#planDays input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+#planDays span {
+  min-height: 2.75rem; display: grid; place-items: center; color: var(--fr-secondary);
+  border: 1px solid var(--fr-border); border-radius: .6rem; font-size: .9rem;
+}
+#planDays input:checked + span { background: var(--fr-text); color: var(--fr-background); border-color: transparent; font-weight: 750 }
+#planDays input:focus-visible + span { outline: 3px solid var(--fr-focus); outline-offset: 2px }
+.planPair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; margin-top: .55rem }
+.planPair input { min-height: 3rem; max-width: 100%; padding-inline: .65rem }
+.promo .promotionRule { font-size: .9rem; margin-block: .4rem; white-space: pre-line }
+.promo .onRotation { color: var(--fr-success) }
+.promo .promoProblem { color: var(--fr-error) }
+.promo button.plain { margin: 0 .75rem 0 0; padding-inline: 0 }
+@media (max-width: 64rem) {
+  .promo { grid-template-columns: 100% }
+  .promo img { max-height: 14rem }
+}
+@media (max-width: 50rem) {
+  .designLayout { grid-template-columns: 100%; gap: 1rem }
+  .designStage { position: sticky; top: -1.2rem; background: var(--fr-surface); padding-top: .3rem; z-index: 1 }
+  #slideCanvas { max-width: 36rem; margin-inline: auto }
+  .designStage .hint { padding-bottom: .6rem }
+}
+@media (max-width: 30rem) {
+  #venue dialog { padding: 1rem }
+  #expiryForm button,#reviewerForm button,.venueButtons button { flex: 1 1 100% }
+  .venueButtons { gap: .4rem }
+  .guestIntro { gap: .85rem; grid-template-columns: minmax(0,1fr) 25% }
+  #previewGuest { font-size: .9rem; padding-inline: .85rem }
+  #guestLine { font-size: 1.05rem }
+  #planDays { grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem }
+  .planPair { gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.75rem),1fr)) }
+}
+@media (max-height: 39rem) {
+  .designStage { position: static }
+}

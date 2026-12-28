@@ -1,0 +1,113 @@
+// A sender can contribute by text. This panel never creates owner credentials.
+function messagesDraft(number, text) {
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  return 'sms:'+number+(ios?'&':'?')+'body='+encodeURIComponent(text);
+}
+
+function frameSenders(){
+  const dialog=$('senderEditor');
+  const name=$('senderName');
+  const contacts=new Map();
+  let active=null, number='', saving=false;
+
+  function empty(){
+    active=null;
+    name.value='';
+    $('senderDraft').removeAttribute('href');
+    for(const id of ['senderHeading','senderNumber','senderError','senderInstructions','stepsStatus']){
+      $(id).textContent='';
+    }
+  }
+  function setup(frame){
+    if(dialog.open)dialog.close();
+    empty();
+    contacts.clear();
+    $('senderStatus').textContent='';
+    number=frame?.mode==='personal' && /^\+1[2-9]\d{9}$/.test(frame.number)?frame.number:'';
+    $('savePhotoContact').hidden=!number;
+  }
+  function buttons(){
+    $('saveSenderName').disabled=saving || !name.value.trim() || name.value.trim()===active?.name;
+    $('stopSender').disabled=$('closeSender').disabled=name.disabled=saving;
+  }
+  function open(entry){
+    if(!number || saving || dialog.open || section!=='people')return;
+    active=entry;
+    $('senderHeading').textContent=name.value=entry.name;
+    $('senderNumber').textContent=entry.number;
+    $('stepsStatus').textContent='Review the draft in Messages before sending.';
+    const instructions='You can send photos to our Framelee! Text a picture to '+number+
+      ' from this phone. Add a short caption if you like. Your photo will appear on our family’s TVs.';
+    $('senderInstructions').textContent=instructions;
+    $('senderDraft').href=messagesDraft(entry.number,instructions);
+    buttons();
+    dialog.showModal();
+  }
+  function manage(entry){
+    const edit=button('Manage',()=>open(entry));
+    edit.setAttribute('aria-haspopup','dialog');
+    edit.setAttribute('aria-label','Manage sender '+entry.name);
+    contacts.set(entry.number,edit);
+    return edit;
+  }
+  $('savePhotoContact').onclick=()=>{
+    if(!number)return;
+    // Keep all editable names out of the vCard and the downloaded filename.
+    const suffix=number.slice(-4);
+    const lines=['BEGIN:VCARD','VERSION:3.0','N:Framelee;Photos '+suffix+';;;',
+      'FN:Framelee Photos '+suffix,'TEL;TYPE=CELL:'+number,'END:VCARD',''];
+    const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/vcard;charset=utf-8'}));
+    const link=node('a');
+    link.href=url;
+    link.download='Framelee-'+suffix+'.vcf';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('copyStatus').textContent='Open the contact file on your phone and choose Save.';
+  };
+  $('shareSteps').onclick=async()=>{
+    const target=active;
+    try{
+      await navigator.clipboard.writeText($('senderInstructions').textContent);
+      if(active===target)$('stepsStatus').textContent='Photo instructions copied.';
+    }catch{
+      if(active===target)$('stepsStatus').textContent='Select the instructions above and copy them manually.';
+    }
+  };
+  $('closeSender').onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(saving)e.preventDefault();};
+  dialog.onclose=()=>{if(!dialog.open)empty();};
+  name.oninput=buttons;
+
+  async function change(remove){
+    if(!active || saving || (!remove && $('saveSenderName').disabled))return;
+    const entry=active;
+    if(remove && !confirm('Stop accepting new photos from '+entry.name+' ('+entry.number+')? Existing photos will stay in your gallery.'))return;
+    const body={number:entry.number, previous:entry.name, name:remove?entry.name:name.value.trim()};
+    $('senderError').textContent='';
+    saving=true;
+    buttons();
+    try{
+      await api(remove?'/senders/remove':'/senders',remove?'POST':'PATCH',body);
+    }catch(e){
+      if(active===entry)$('senderError').textContent=e.message;
+      return;
+    }finally{
+      saving=false;
+      buttons();
+    }
+    if(active!==entry)return;
+    dialog.close();
+    try{
+      await refresh();
+      if(!number)return;
+      $('senderStatus').textContent=remove?'Sender removed. Your photos are unchanged.':'Display name updated for future photos.';
+      (contacts.get(entry.number) || $('reloadHomes')).focus();
+    }catch(e){error(e);}
+  }
+  $('senderForm').onsubmit=e=>{e.preventDefault();change(false);};
+  $('stopSender').onclick=()=>change(true);
+  return {setup,manage,added:phone=>contacts.get(phone)?.click()};
+}

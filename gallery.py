@@ -19,7 +19,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException, Request, Response
 from PIL import Image, ImageOps
 
-from pilot import business
+from pilot import business, library, displays
+from pilot.media import setup_gallery
 
 LOG = logging.getLogger("uvicorn.error")
 LIMIT = 10 * 1024 * 1024
@@ -87,19 +88,11 @@ class Gallery:
         self.key = Ed25519PublicKey.from_public_bytes(base64.b64decode(config["public_key"], validate=True))
         if len(config["token"]) < 40 or not config["family"]:
             raise ValueError("Missing token or family")
-        with closing(self.connect()) as db:
-            db.executescript("""
-              CREATE TABLE IF NOT EXISTS inbox(
-                message TEXT, part INTEGER, url TEXT, sender TEXT, caption TEXT,
-                attempts INTEGER DEFAULT 0, due REAL DEFAULT 0,
-                PRIMARY KEY(message,part));
-              CREATE TABLE IF NOT EXISTS photos(
-                id TEXT PRIMARY KEY, sender TEXT, caption TEXT, jpeg BLOB);
-            """)
-            business.setup(db)
+        setup_gallery(self.db)
 
     def connect(self):
-        return sqlite3.connect(self.db, timeout=2)
+        # Match the account registry's bounded wait for a concurrent MMS commit.
+        return sqlite3.connect(self.db.absolute().as_uri()+"?mode=rw", uri=True, timeout=5)
 
     def ingest(self, raw, timestamp, signature):
         try:
@@ -213,22 +206,29 @@ def create_app(directory=None, config=None):
     def frames(request: Request, response: Response, pair: bool = False):
         check_tv(request)
         response.headers["Cache-Control"] = "private, no-store"
-        return slides.listing(gallery, pair)
+        displays.check_in(gallery,"legacy",request)
+        result = slides.listing(gallery,pair,screen="legacy")
+        with closing(gallery.connect()) as db:
+            override = displays.style(db,"legacy")
+            if override:
+                result["style"] = override
+        return result
 
     @app.get("/slide/{key}")
     def view(key: str, request: Request, layout: str="smart", frame: str="none", bg: str="blur"):
         check_tv(request)
-        return slides.slide(gallery, key, layout, frame, bg)
+        return slides.slide(gallery,key,layout,frame,bg,screen="legacy")
 
     @app.get("/feed")
     def feed(request: Request, response: Response):
         check_tv(request)
         response.headers["Cache-Control"] = "private, no-store"
-        return slides.listing(gallery, False)
+        displays.check_in(gallery,"legacy",request)
+        return slides.listing(gallery,False,screen="legacy")
 
     @app.get("/image/{key}")
     def image(key: str, request: Request):
         check_tv(request)
-        return slides.tv_image(gallery, key)
+        return slides.tv_image(gallery,key,screen="legacy")
 
     return app

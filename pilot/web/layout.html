@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{title}}</title>
+  <link rel="canonical" href="{{url}}">
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#FFF8EE">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Framelee">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:url" content="{{url}}">
+  <meta property="og:image" content="{{portal}}/brand/{{image}}.jpg">
+  <link rel="icon" href="/manage/brand/icon-orange.svg">
+  <link rel="apple-touch-icon" href="/manage/brand/icon-orange.png">
+  <link rel="preload" href="/manage/brand/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/manage/brand/base.css">
+  <link rel="stylesheet" href="/manage/brand/site.css">
+  <script defer src="/manage/brand/site.js"></script>
+</head>
+<body data-page="{{slug}}" id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap topbar">
+    <a href="{{site}}/" class="brand"><img src="/manage/brand/wordmark-on-light.svg" alt="Framelee" width="708" height="140"></a>
+    <nav id="mainNav" aria-label="Explore">
+      <a href="{{site}}/personal">Personal</a>
+      <a href="{{site}}/business">Business</a>
+      <a href="{{site}}/devices">Devices</a>
+      <a href="{{site}}/plans">Plans</a>
+      <a href="{{site}}/help">Help</a>
+    </nav>
+    <div class="topActions">
+      <a class="pill ink" href="{{portal}}/">Sign in <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
+      <button class="menu" aria-controls="mainNav" aria-expanded="false" hidden>Menu</button>
+    </div>
+  </header>
+  <main id="main">{{body}}</main>
+  <footer>
+    <div class="wrap">
+      <div class="footerGrid">
+        <div>
+          <a class="brand" href="{{site}}/"><img src="/manage/brand/wordmark-on-light.svg" alt="Framelee" width="708" height="140" loading="lazy"></a>
+          <p>One more reason to look up from your phone.</p>
+        </div>
+        <nav aria-label="Product">
+          <strong>Explore</strong>
+          <a href="{{site}}/personal">Personal</a>
+          <a href="{{site}}/business">Business</a>
+          <a href="{{site}}/plans">Compare modes</a>
+          <a href="{{site}}/#demo">Try the demo</a>
+        </nav>
+        <nav aria-label="Get started">
+          <strong>Get started</strong>
+          <a href="{{site}}/access">Request access</a>
+          <a href="{{site}}/devices">TV setup</a>
+          <a href="{{portal}}/">Dashboard</a>
+          <a href="{{site}}/help">FAQs</a>
+        </nav>
+        <nav aria-label="Support">
+          <strong>Support</strong>
+          <a href="{{site}}/contact">Contact us</a>
+          <a href="{{site}}/privacy">Privacy</a>
+          <a href="{{site}}/terms">Pilot terms</a>
+        </nav>
+      </div>
+      <div class="end"><img src="/manage/brand/ee.svg" width="44" height="25" alt=""><span>Framelee</span><a href="#top">Back to top ↑</a></div>
+    </div>
+  </footer>
+</body>
+</html>

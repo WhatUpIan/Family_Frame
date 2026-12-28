@@ -14,17 +14,18 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides, pairing, accounts, inventory, invites, business, links
+    from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 else:
     from media import Gallery, LOG
-    import slides, pairing, accounts, inventory, invites, business, links
+    import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -40,6 +41,20 @@ class Contact(BaseModel):
     number: str = Field(pattern=PHONE)
 
 
+class AddSender(Contact):
+    only_new: bool = False
+
+
+class RenameSender(Contact):
+    previous: str = Field(min_length=1, max_length=256)
+
+
+class RemoveSender(BaseModel):
+    number: str = Field(pattern=PHONE)
+    name: str = Field(min_length=1, max_length=256)
+    previous: str | None = Field(default=None, min_length=1, max_length=256)
+
+
 class Spare(BaseModel):
     number: str = Field(pattern=PHONE)
 
@@ -47,6 +62,7 @@ class Spare(BaseModel):
 class Enrollment(BaseModel):
     mode: business.Mode = "personal"
     invite: invites.Invitation | None = None
+    inquiry: inquiries.Source | None = None
     name: str = Field(min_length=1,max_length=32)
     number: str | None = Field(default=None,pattern=PHONE)
     source: str = Field(default="manual",pattern="^(manual|pool|telnyx)$")
@@ -76,14 +92,19 @@ def build(original=None, storage=None, password=None):
         raise RuntimeError("Invalid Railway domain")
     base = origin + prefix if origin else ""
 
+    registry_path = root / "pilot.sqlite"
+    if not registry_path.is_file() and any(path.is_dir() for path in root.iterdir()):
+        raise RuntimeError("Missing household registry. Check the storage volume.")
+
     @contextmanager
-    def registry():
-        with closing(sqlite3.connect(root / "pilot.sqlite", timeout=5)) as db, db:
+    def registry(*, initialize=False):
+        mode = "rwc" if initialize else "rw"
+        with closing(sqlite3.connect(registry_path.as_uri()+"?mode="+mode, uri=True, timeout=5)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             yield db
 
-    with registry() as db:
+    with registry(initialize=True) as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS homes(
             id TEXT PRIMARY KEY, name TEXT NOT NULL, number TEXT UNIQUE NOT NULL,
@@ -95,6 +116,7 @@ def build(original=None, storage=None, password=None):
         pairing.setup(db)
         accounts.setup(db, admin)
         invites.setup(db)
+        inquiries.setup(db)
         if original:
             family = original.config["family"]
             for number, name in db.execute("SELECT number,name FROM overrides"):
@@ -102,10 +124,49 @@ def build(original=None, storage=None, password=None):
                     family[number] = name
                 else:
                     family.pop(number, None)
-        galleries = {row["id"]: Gallery(root / row["id"]) for row in db.execute("SELECT id FROM homes")}
+        galleries = {}
+        for (home,) in db.execute("SELECT id FROM homes"):
+            if not (root / home / "photos.sqlite").is_file():
+                raise RuntimeError("Missing registered gallery. Check the storage volume.")
+            galleries[home] = Gallery(root / home)
+
+    publishing = threading.Lock()
+    enrollments = threading.Lock()
 
     def gallery_for(home):
-        return original if home == "original" else galleries[home]
+        if home == "original":
+            return original
+        if home in galleries:
+            return galleries[home]
+        # A registry reader can see a new row just after SQLite commits it.
+        with publishing:
+            return galleries[home]
+
+    def provision(db, home, mode):
+        directory = root / home
+        created = False
+        try:
+            directory.mkdir(mode=0o700)
+            created = True
+            gallery = Gallery(directory)
+            if mode == "business":
+                with closing(gallery.connect()) as files, files:
+                    business.set_mode(files, mode)
+            with publishing:
+                db.commit()
+                galleries[home] = gallery
+        except (OSError, sqlite3.Error):
+            db.rollback()
+            # A failed enrollment must not leave a phantom home in the offline
+            # backup inventory. Only undo files created for this new home.
+            if created and not db.execute("SELECT 1 FROM homes WHERE id=?", (home,)).fetchone():
+                try:
+                    for suffix in ("-journal","-wal","-shm",""):
+                        (directory / ("photos.sqlite"+suffix)).unlink(missing_ok=True)
+                    directory.rmdir()
+                except OSError:
+                    LOG.error("Check storage after incomplete household setup.")
+            raise HTTPException(503,"Could not prepare the gallery. Check storage before trying again.") from None
 
     def stats(home):
         with closing(gallery_for(home).connect()) as db:
@@ -142,6 +203,12 @@ def build(original=None, storage=None, password=None):
             thread.join(2)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    links.mount_phone(app, base)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_fields(request, error):
+        # FastAPI normally echoes invalid inputs, including account credentials.
+        return JSONResponse({"detail":"Check your entries and try again."},status_code=422)
 
     @app.middleware("http")
     async def privacy(request: Request, call_next):
@@ -156,19 +223,19 @@ def build(original=None, storage=None, password=None):
 
     @app.get("/")
     def index():
-        return links.page(HERE / "index.html", origin, prefix)
+        return links.page(HERE / "index.html", origin, prefix,
+                          fragments=("library","venue","displays","security","operations","inbox"))
 
-    @app.get("/ui.js")
-    def script():
-        return FileResponse(HERE / "ui.js", media_type="text/javascript")
+    def include_asset(name):
+        @app.get("/"+name)
+        def asset():
+            media_type = "text/javascript" if name.endswith(".js") else "text/css"
+            return FileResponse(HERE / name, media_type=media_type)
 
-    @app.get("/studio.js")
-    def studio_script():
-        return FileResponse(HERE / "studio.js", media_type="text/javascript")
-
-    @app.get("/style.css")
-    def style():
-        return FileResponse(HERE / "style.css")
+    for name in ("ui.js","studio.js","style.css","library.js","library.css","venue.js","venue.css",
+                 "displays.js","displays.css","staff.js","staff.css","security.js","security.css",
+                 "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js"):
+        include_asset(name)
 
     app.mount("/brand", StaticFiles(directory=HERE / "brand"), name="brand")
 
@@ -177,27 +244,35 @@ def build(original=None, storage=None, password=None):
         return {"ok": True, "edition": business.EDITION,
                 "snapshot_complete": bool(original and (root.parent / "before-2.5" / "complete").is_file())}
 
-    def resolve(value, db):
+    def resolve(value, db, request=None):
         if secrets.compare_digest(value.encode(), admin):
             return "admin", None
         hashed = digest(value)
         if original and db.execute("SELECT 1 FROM original_owner WHERE owner=?", (hashed,)).fetchone():
             return "owner", "original"
-        device = db.execute("SELECT home FROM devices WHERE token=?", (hashed,)).fetchone()
+        device = db.execute("SELECT home,id FROM devices WHERE token=?", (hashed,)).fetchone()
         if device:
+            if request is not None:
+                request.state.screen = device["id"]
             return "tv", device[0]
         row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed,hashed)).fetchone()
         if not row:
             raise HTTPException(401)
+        if request is not None and hashed != row["owner"]:
+            request.state.screen = displays.package_id(hashed)
         return ("owner" if hashed == row["owner"] else "tv"), row["id"]
 
     def identity(request: Request):
         auth = request.headers.get("authorization","")
         with registry() as db:
             if auth.startswith("Bearer "):
-                return resolve(auth[7:],db)
+                return resolve(auth[7:],db,request)
             if request.headers.get("x-frame")=="portal" and request.cookies.get("ff24"):
-                return accounts.session(db,request,digest)
+                user = accounts.session(db,request,digest)
+                expected = request.headers.get("x-frame-context")
+                if expected and expected != accounts.principal(user):
+                    raise HTTPException(412, "Your login changed in another tab. Reload to continue.")
+                return user
         raise HTTPException(401)
 
     accounts.mount(app,registry,identity,resolve,digest,prefix)
@@ -216,12 +291,30 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(403)
         return user[1]
 
+    def frame_number(home):
+        if home == "original":
+            return reserved
+        with registry() as db:
+            return db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
+
+    def frame_mode(home):
+        with closing(gallery_for(home).connect()) as db:
+            return "business" if business.enabled(db) else "personal"
+
     household = Depends(family_id)
-    business.mount(app, household, gallery_for)
-    pairing.mount(app, registry, household, base, reserved, digest, slides)
+    library.mount(app, household, gallery_for)
+    business.mount(app, household, gallery_for, frame_number)
+    staff.mount(app, household, gallery_for,
+                lambda: list(galleries.values()) + ([original] if original else []), base, prefix)
+    displays.mount(app, household, registry, gallery_for, slides)
+    pairing.mount(app, registry, household, base, reserved, digest, slides,
+                  on_pair=lambda home,screen,mode: displays.initialize(gallery_for(home),screen,mode),
+                  frame_mode=frame_mode)
     owner = require("owner")
     operator = require("admin")
     reader = require("owner", "tv")
+    inquiries.mount(app, registry, operator)
+    operations.mount(app, operator, registry, gallery_for, root, original)
 
     @app.get("/account")
     def account(mine: bool=False, user=Depends(identity)):
@@ -313,7 +406,10 @@ def build(original=None, storage=None, password=None):
         if contact.source == "manual" and (not contact.number or contact.number == reserved):
             raise HTTPException(409,"Enter a dedicated, unassigned number.")
         home, token = secrets.token_hex(16), secrets.token_urlsafe(32)
-        with registry() as db:
+        # Queue competing enrollments before opening a registry transaction.
+        # The other new galleries can take longer than SQLite's busy timeout
+        # on a slow volume. Ordinary reads remain available during setup.
+        with enrollments, registry() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT count(*) FROM homes").fetchone()[0] >= MAX_HOMES - int(bool(original)):
                 raise HTTPException(409, "All five households are enrolled")
@@ -329,15 +425,14 @@ def build(original=None, storage=None, password=None):
                            (home, contact.name.strip(), number, digest(token)))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "This number already belongs to a household")
+            if contact.inquiry:
+                if not contact.invite or contact.invite.method!="link":
+                    raise HTTPException(400,"Prepare a private link for this access request.")
+                inquiries.claim(db,contact.inquiry,home)
             if contact.invite:
                 result = invites.prepare(db,home,number,contact.invite,base,reserved,digest,verified,
                                          contact.mode == "personal")
-            (root / home).mkdir(mode=0o700)
-            gallery = Gallery(root / home)
-            if contact.mode == "business":
-                with closing(gallery.connect()) as files, files:
-                    business.set_mode(files, contact.mode)
-            galleries[home] = gallery
+            provision(db,home,contact.mode)
         if contact.invite:
             return invites.deliver(registry,result,contact.invite,digest)
         return {"code": token,"number":number}
@@ -351,6 +446,7 @@ def build(original=None, storage=None, password=None):
             db.execute("DELETE FROM invitations WHERE home=?", (home,))
             accounts.forget(db,home)
             pairing.disconnect(db, home)
+            staff.revoke_all(gallery_for(home))
         return {"code": token}
 
     if original:
@@ -363,39 +459,88 @@ def build(original=None, storage=None, password=None):
                 db.execute("INSERT OR REPLACE INTO original_owner VALUES(1,?)", (digest(token),))
             return {"code": token}
 
-    @app.put("/senders")
-    def approve(contact: Contact, home=household):
-        if not contact.name.strip():
+    # The original webhook reads the same family mapping. Keep its updates in
+    # commit order while SQLite serializes changes from invitation workflows.
+    sender_lock = threading.Lock()
+
+    def change_sender(request, home, number, name, *, previous=None, only_new=False):
+        if name is not None and not name:
             raise HTTPException(400, "Enter a name")
-        with registry() as db:
+        with sender_lock, registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            with closing(gallery_for(home).connect()) as files:
+                check_view(files, request)
+                if (previous is not None or only_new) and business.enabled(files):
+                    raise HTTPException(409, "Switch to Personal to manage approved senders.")
             if home == "original":
-                db.execute("INSERT OR REPLACE INTO overrides VALUES(?,?)", (contact.number,contact.name.strip()))
+                current = family.get(number)
+            else:
+                row = db.execute("SELECT name FROM senders WHERE home=? AND number=?", (home, number)).fetchone()
+                current = row[0] if row else None
+            if previous is not None and current != previous:
+                raise HTTPException(409, "This sender changed. Refresh the list and try again.")
+            if only_new and current is not None:
+                raise HTTPException(409, "This number is already approved. Choose Manage to edit it.")
+            if home == "original":
+                db.execute("INSERT OR REPLACE INTO overrides VALUES(?,?)", (number, name))
                 db.commit()
-                family[contact.number] = contact.name.strip()
-                return {"ok": True}
-            db.execute("INSERT OR REPLACE INTO senders VALUES(?,?,?)", (home, contact.number, contact.name.strip()))
+                if name is None:
+                    family.pop(number, None)
+                else:
+                    family[number] = name
+            elif name is None:
+                db.execute("DELETE FROM senders WHERE home=? AND number=?", (home, number))
+            else:
+                db.execute("INSERT OR REPLACE INTO senders VALUES(?,?,?)", (home, number, name))
         return {"ok": True}
+
+    @app.put("/senders")
+    def approve(contact: AddSender, request: Request, home=household):
+        return change_sender(request, home, contact.number, contact.name.strip(), only_new=contact.only_new)
+
+    @app.patch("/senders")
+    def rename_sender(contact: RenameSender, request: Request, home=household):
+        return change_sender(request, home, contact.number, contact.name.strip(), previous=contact.previous)
 
     @app.post("/senders/remove")
-    def remove(contact: Contact, home=household):
-        with registry() as db:
-            if home == "original":
-                db.execute("INSERT OR REPLACE INTO overrides VALUES(?,NULL)", (contact.number,))
-                db.commit()
-                family.pop(contact.number,None)
-                return {"ok": True}
-            db.execute("DELETE FROM senders WHERE home=? AND number=?", (home, contact.number))
-        return {"ok": True}
+    def remove(contact: RemoveSender, request: Request, home=household):
+        return change_sender(request, home, contact.number, None, previous=contact.previous)
 
-    def collection(home):
+    def check_view(db,request):
+        expected = request.headers.get("X-Frame-Mode")
+        if expected and expected != ("business" if business.enabled(db) else "personal"):
+            raise HTTPException(409, "Gallery mode changed. Refresh to continue.")
+
+    def collection(home,request):
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
+            check_view(db,request)
             rows = db.execute(f"SELECT id,sender,caption FROM {business.library(db)} ORDER BY rowid DESC")
             return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
 
-    def original_image(home, key):
+    @app.get("/changes")
+    def changes(home=household):
+        # Poll metadata only. Reading a JPEG, saving a draft or receiving a TV
+        # check-in should never interrupt the current selection or an open edit.
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
+            table = business.library(db)
+            state = hashlib.sha256(table.encode())
+            for row in db.execute(f"SELECT id,sender,caption FROM {table} ORDER BY rowid"):
+                state.update(json.dumps(row).encode())
+            if table == "photos":
+                state.update(library.default_selection(db).encode())
+                for source in ("personal_meta","personal_albums"):
+                    for row in db.execute(f"SELECT * FROM {source} ORDER BY rowid"):
+                        state.update(json.dumps(row).encode())
+            return {"revision":state.hexdigest()[:24], "business":table=="business_photos"}
+
+    def original_image(home, key, request):
+        with closing(gallery_for(home).connect()) as db:
+            db.execute("BEGIN")
+            check_view(db,request)
+            if not business.enabled(db):
+                return Response(library.image(db, key), media_type="image/jpeg")
             row = db.execute(f"SELECT jpeg FROM {business.library(db)} WHERE id=?", (key,)).fetchone()
             if not row:
                 raise HTTPException(404)
@@ -403,43 +548,50 @@ def build(original=None, storage=None, password=None):
 
     if original:
         @app.get("/archive")
-        def archive(_=operator):
-            return collection("original")
+        def archive(request: Request,_=operator):
+            return collection("original",request)
 
         @app.get("/archive/{photo}")
-        def archived_image(photo: str, _=operator):
-            return original_image("original", photo)
+        def archived_image(photo: str, request: Request, _=operator):
+            return original_image("original", photo, request)
 
     @app.get("/slides")
-    def frames(pair: bool = False, home=reader):
-        result = slides.listing(gallery_for(home), pair)
+    def frames(request: Request, pair: bool = False, home=reader):
+        gallery = gallery_for(home)
+        screen = getattr(request.state, "screen", None)
+        displays.check_in(gallery,screen,request)
+        result = slides.listing(gallery, pair, screen=screen)
         with registry() as db:
-            result["style"] = pairing.style(db,home)
+            inherited = pairing.style(db,home)
+        with closing(gallery.connect()) as db:
+            result["style"] = displays.style(db,screen,inherited)
         return result
 
     @app.get("/slide/{photo}")
-    def view(photo: str, layout: str="smart", frame: str="none", bg: str="blur", home=reader):
-        return slides.slide(gallery_for(home), photo, layout, frame, bg)
+    def view(photo: str, request: Request, layout: str="smart", frame: str="none", bg: str="blur", home=reader):
+        return slides.slide(gallery_for(home), photo, layout, frame, bg, screen=getattr(request.state,"screen",None))
 
     @app.get("/feed")
-    def feed(home=reader, user=Depends(identity)):
+    def feed(request: Request, home=reader, user=Depends(identity)):
         if user[0] == "tv":
-            return slides.listing(gallery_for(home), False, full_personal=True)
-        return collection(home)
+            displays.check_in(gallery_for(home),request.state.screen,request)
+            return slides.listing(gallery_for(home), False, full_personal=True, screen=request.state.screen)
+        return collection(home,request)
 
     @app.get("/image/{photo}")
-    def image(photo: str, home=reader, user=Depends(identity)):
+    def image(photo: str, request: Request, home=reader, user=Depends(identity)):
         if user[0] == "tv":
-            return slides.tv_image(gallery_for(home), photo)
-        return original_image(home, photo)
+            return slides.tv_image(gallery_for(home), photo, screen=request.state.screen)
+        return original_image(home, photo, request)
 
     def tables(db):
         return ("business_photos", "business_removed") if business.enabled(db) else ("photos", "removed")
 
     @app.delete("/image/{photo}")
-    def delete(photo: str, home=household):
+    def delete(photo: str, request: Request, home=household):
         with closing(gallery_for(home).connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            check_view(db,request)
             photos, trash = tables(db)
             db.execute(f"CREATE TABLE IF NOT EXISTS {trash}(id TEXT PRIMARY KEY,sender TEXT,caption TEXT,jpeg BLOB)")
             if not db.execute(f"INSERT INTO {trash} SELECT * FROM {photos} WHERE id=?", (photo,)).rowcount:
@@ -447,20 +599,45 @@ def build(original=None, storage=None, password=None):
             db.execute(f"DELETE FROM {photos} WHERE id=?", (photo,))
         return {"ok": True}
 
+    def removed_table(db):
+        _, trash = tables(db)
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
+            return trash
+
     @app.get("/removed")
-    def removed(home=household):
+    def removed(request: Request,details: bool=False,home=household):
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
-            _, trash = tables(db)
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
-                return []
-            return [dict(id=k,sender=n,caption=c) for k,n,c in db.execute(
-                f"SELECT id,sender,caption FROM {trash} ORDER BY rowid DESC")]
+            check_view(db,request)
+            trash = removed_table(db)
+            photos = [dict(id=k,sender=n,caption=c) for k,n,c in db.execute(
+                f"SELECT id,sender,caption FROM {trash} ORDER BY rowid DESC")] if trash else []
+            if details:
+                lifetime = business.expiry_hours(db) if trash == "business_removed" else None
+                return dict(photos=photos,lifetime=lifetime)
+            return photos
+
+    @app.get("/removed/{photo}")
+    def removed_photo(photo: str, request: Request, thumbnail: bool=False, home=household):
+        with closing(gallery_for(home).connect()) as db:
+            db.execute("BEGIN")
+            check_view(db,request)
+            trash = removed_table(db)
+            if not trash:
+                raise HTTPException(404)
+            row = db.execute(f"SELECT jpeg FROM {trash} WHERE id=?", (photo,)).fetchone()
+            if not row:
+                raise HTTPException(404)
+            rotation = db.execute("SELECT turns FROM personal_meta WHERE photo=?", (photo,)).fetchone() \
+                if trash=="removed" else None
+        jpeg = library.photo_view(row[0], rotation[0] if rotation else 0, thumbnail=thumbnail)
+        return Response(jpeg,media_type="image/jpeg")
 
     @app.post("/restore/{photo}")
-    def restore(photo: str, home=household):
+    def restore(photo: str, request: Request, lifetime: int | None=None, home=household):
         with closing(gallery_for(home).connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            check_view(db,request)
             photos, trash = tables(db)
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
                 raise HTTPException(404)
@@ -468,6 +645,12 @@ def build(original=None, storage=None, password=None):
                 raise HTTPException(404)
             if not db.execute(f"DELETE FROM {trash} WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
+            # Older clients restore indefinitely. The new confirmation shows
+            # the exact guest lifetime and must match the policy at commit.
+            if lifetime is not None:
+                if photos!="business_photos" or lifetime!=business.expiry_hours(db):
+                    raise HTTPException(409,"Guest lifetime changed. Refresh the gallery and review this photo again.")
+                business.start_lifetime(db,photo,lifetime)
         return {"ok": True}
 
     @app.delete("/roku")
@@ -484,8 +667,10 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(409, "Generate a pilot Railway domain first")
         token = secrets.token_urlsafe(36)
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
             number = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
             body = slides.package(dict(number=number, url=base, token=token))
+            displays.initialize(gallery_for(home),displays.package_id(digest(token)))
             db.execute("UPDATE homes SET tv=? WHERE id=?", (digest(token), home))
         return Response(body, media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="FamilyFrame-Pilot.zip"'})
@@ -518,7 +703,7 @@ def build(original=None, storage=None, password=None):
             row = db.execute("""SELECT h.id,s.name FROM homes h LEFT JOIN senders s
                                 ON h.id=s.home AND s.number=? WHERE h.number=?""", (sender, to)).fetchone()
         if row:
-            galleries[row["id"]].queue(p, row["name"])
+            gallery_for(row["id"]).queue(p, row["name"])
 
     app.state.route = route
 

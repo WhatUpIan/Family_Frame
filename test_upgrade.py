@@ -43,9 +43,12 @@ class InPlace(unittest.TestCase):
         (self.root/"tv-token").write_text(self.token)
         self.g = Gallery(self.root, dict(number=self.number, family={self.sender:"Original"},
                                           public_key=public, token=self.token))
-        for i in range(100):
-            self.g.save(b"jpeg"+bytes([i]),"Family",str(i))
+        # Exercise the real save path once and seed the remaining unchanged
+        # historical rows in one transaction instead of 99 disk syncs per case.
+        self.g.save(b"jpeg\x00","Family","0")
         with closing(self.g.connect()) as db, db:
+            db.executemany("INSERT INTO photos(id,sender,caption,jpeg) VALUES(?,?,?,?)",
+                           ((secrets.token_hex(24),"Family",str(i),b"jpeg"+bytes([i])) for i in range(1,100)))
             db.execute("INSERT INTO inbox(message,part,url) VALUES('old',0,NULL)")
         self.before = self.rows(self.root)
         import main
@@ -119,5 +122,49 @@ class InPlace(unittest.TestCase):
     def test_snapshot_failure(self):
         with patch("upgrade.protect",side_effect=OSError),TestClient(self.build()) as c:
             self.assertEqual(c.get("/manage/").status_code,404)
+            self.assertEqual(c.get("/feed",headers=self.tv).status_code,200)
+            self.assertEqual(self.rows(self.root),self.before)
+
+    def test_enrollment_storage_failure_rolls_back_and_allows_retry(self):
+        from backup_tool import _inventory
+        with TestClient(self.build(),raise_server_exceptions=False) as c:
+            c.put("/manage/inventory",headers=self.admin,json={"number":self.other}).raise_for_status()
+            data = {"source":"pool","name":"Example","mode":"business"}
+            before = set(_inventory(self.root))
+            for path in ("pilot.app.Gallery","pilot.business.set_mode"):
+                with patch(path,side_effect=sqlite3.OperationalError("simulated full disk")):
+                    response = c.post("/manage/homes",headers=self.admin,json=data)
+                self.assertEqual(set(_inventory(self.root)),before)
+                self.assertEqual(response.status_code,503)
+                self.assertNotIn("simulated",response.text)
+                profile = c.get("/manage/account",headers=self.admin).json()
+                self.assertEqual(len(profile["homes"]),1)
+                self.assertEqual(profile["spares"],[self.other])
+            c.post("/manage/homes",headers=self.admin,json=data).raise_for_status()
+            self.assertEqual(len(_inventory(self.root)),len(before)+1)
+            self.assertEqual(self.rows(self.root),self.before)
+
+    def test_enrollment_never_cleans_an_existing_directory(self):
+        with TestClient(self.build(),raise_server_exceptions=False) as c:
+            name = secrets.token_hex(16)
+            directory = self.root/"households-v2"/name
+            directory.mkdir()
+            original = directory/"photos.sqlite"
+            original.write_bytes(b"unrelated data")
+            with patch("pilot.app.secrets.token_hex",return_value=name):
+                r = c.post("/manage/homes",headers=self.admin,json={"name":"New","number":self.other})
+            self.assertEqual(original.read_bytes(),b"unrelated data")
+            self.assertEqual(r.status_code,503)
+            self.assertEqual(len(c.get("/manage/account",headers=self.admin).json()["homes"]),1)
+
+    def test_missing_registered_gallery_cannot_be_recreated_empty(self):
+        with TestClient(self.build()) as c:
+            c.post("/manage/homes",headers=self.admin,json={"number":self.other,"name":"Other"}).raise_for_status()
+            name = c.get("/manage/account",headers=self.admin).json()["homes"][1]["id"]
+        photo_file = self.root/"households-v2"/name/"photos.sqlite"
+        photo_file.rename(photo_file.with_suffix(".offline"))
+        with TestClient(self.build()) as c:
+            self.assertFalse(photo_file.exists())
+            self.assertEqual(c.get("/manage/health").status_code,404)
             self.assertEqual(c.get("/feed",headers=self.tv).status_code,200)
             self.assertEqual(self.rows(self.root),self.before)

@@ -1,0 +1,173 @@
+<details id="businessGuide" class="panel" hidden>
+  <summary>Business setup</summary>
+  <p>Check each TV in private after it refreshes. Paused or offline TVs can still show a saved photo.</p>
+  <div class="businessRoutes">
+    <button id="guideScreens" type="button" aria-controls="televisions" aria-labelledby="guideScreensLabel" aria-describedby="guideScreensHelp">
+      <strong id="guideScreensLabel">Check TV settings</strong>
+      <span id="guideScreensHelp">Choose “Business only” in Settings for each public TV.</span>
+    </button>
+    <button id="guideCard" type="button" aria-haspopup="dialog" aria-controls="guestCardDialog" aria-labelledby="guideCardLabel" aria-describedby="guideCardHelp">
+      <strong id="guideCardLabel">View guest card</strong>
+      <span id="guideCardHelp">Scan to check the number before printing.</span>
+    </button>
+    <button id="guideReview" type="button" aria-controls="review" aria-labelledby="guideReviewLabel" aria-describedby="guideReviewHelp">
+      <strong id="guideReviewLabel">Review photos</strong>
+      <span id="guideReviewHelp">Check each photo and caption before approving.</span>
+    </button>
+    <button id="guideDesign" type="button" aria-haspopup="dialog" aria-controls="designDialog" aria-labelledby="guideDesignLabel" aria-describedby="guideDesignHelp">
+      <strong id="guideDesignLabel">Make a slide</strong>
+      <span id="guideDesignHelp">Design a promotion with a template.</span>
+    </button>
+    <button id="guidePreview" type="button" aria-haspopup="dialog" aria-controls="slidePlayer" aria-labelledby="guidePreviewLabel" aria-describedby="guidePreviewHelp">
+      <strong id="guidePreviewLabel">Preview slides</strong>
+      <span id="guidePreviewHelp">See which photos and promotions can play now.</span>
+    </button>
+  </div>
+</details>
+<div id="venue" class="grid" hidden>
+  <section class="panel pad">
+    <div class="guestIntro">
+      <div>
+        <h2>Guest photo card</h2>
+        <p>Guests scan the code to text a photo. No account needed. You review each photo before it appears on TV.</p>
+        <strong id="guestLine"></strong>
+        <button id="previewGuest" class="outline" aria-haspopup="dialog">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1"/></svg>
+          Preview &amp; print
+        </button>
+      </div>
+      <canvas id="guestThumb" width="360" height="540" aria-hidden="true"></canvas>
+    </div>
+    <form id="expiryForm">
+      <label>Guest photo lifetime
+        <select id="expiryHours">
+          <option value="0">Keep until removed</option>
+          <option value="1">After 1 hour</option>
+          <option value="6">After 6 hours</option>
+          <option value="12">After 12 hours</option>
+          <option value="24">After 24 hours</option>
+          <option value="48">After 2 days</option>
+          <option value="168">After 7 days</option>
+          <option value="720">After 30 days</option>
+        </select>
+      </label>
+      <button class="outline" id="saveExpiry">Save</button>
+    </form>
+    <p class="hint">Applies when you approve or restore a guest photo. Expired photos move to Removed photos.</p>
+    <p class="hint" role="status" id="expiryStatus"></p>
+  </section>
+  <section class="panel pad">
+    <h2>Slide designer</h2>
+    <p>Turn a special, menu item or event into a TV slide. Publish now or pick the dates and hours it should run.</p>
+    <canvas id="templateSample" width="960" height="540" aria-label="Example event slide"></canvas>
+    <div class="venueButtons">
+      <button id="createSlide" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>
+        Design a slide
+      </button>
+      <button id="uploadShortcut" class="plain">Upload artwork</button>
+    </div>
+  </section>
+
+  <details id="staffTools" class="panel pad">
+    <summary>Staff reviewers</summary>
+    <p>Invite teammates to check guest photos, edit captions and approve or reject submissions. They can’t access your gallery or settings.</p>
+    <form id="reviewerForm">
+      <label>Reviewer name<input id="reviewerName" required maxlength="40" placeholder="Sam Rivera" autocomplete="off"></label>
+      <button id="inviteReviewer">Create private link</button>
+    </form>
+    <aside id="reviewerInvite" hidden>
+      <strong id="reviewerInviteTitle"></strong>
+      <p>Send this link privately. It works once within 24 hours. The reviewer sets a password and gets a separate username.</p>
+      <div class="venueButtons">
+        <button id="copyReviewer">Copy invitation</button>
+        <button id="doneReviewer" class="plain">Done</button>
+      </div>
+      <p class="hint" id="reviewerCopy" role="status"></p>
+      <code id="manualReviewer" hidden></code>
+    </aside>
+    <div class="reviewerHeading">
+      <h3>Review access</h3>
+      <button id="reloadReviewers" class="plain">Refresh</button>
+    </div>
+    <div id="reviewerList"></div>
+    <p class="hint">Reviewers sign in at <span id="reviewerAddress"></span> on a separate browser or device. Each session lasts up to eight hours. To replace a lost password or invitation, revoke access and create a new link.</p>
+    <p role="status" id="reviewerStatus"></p>
+  </details>
+
+  <dialog id="guestCardDialog" aria-labelledby="guestCardTitle">
+    <div class="venueHeading">
+      <h2 id="guestCardTitle">Guest photo card</h2>
+      <button class="plain" data-close-venue type="button">Close</button>
+    </div>
+    <canvas id="guestCard" width="1200" height="1800"></canvas>
+    <p id="guestCardHelp" class="hint" role="status"></p>
+    <div class="venueButtons">
+      <button id="downloadGuest" disabled>Download PNG</button>
+      <button class="outline" id="printGuest" disabled>Print card</button>
+    </div>
+  </dialog>
+
+  <dialog id="designDialog" aria-labelledby="designTitle">
+    <div class="venueHeading">
+      <h2 id="designTitle">Design a slide</h2>
+      <button class="plain" data-close-venue type="button">Close</button>
+    </div>
+    <div class="designLayout">
+      <div class="designStage">
+        <canvas id="slideCanvas" width="1920" height="1080" aria-label="TV slide preview"></canvas>
+        <p class="hint">TV preview · 16 × 9</p>
+      </div>
+      <form id="designForm">
+        <label>Template
+          <select id="chooseTemplate">
+            <option value="sunset">Sunset · Warm citrus</option>
+            <option value="night">After hours · Electric violet</option>
+            <option value="garden">Garden · Deep green</option>
+          </select>
+        </label>
+        <label>Top line (optional)<input id="designKicker" maxlength="30" placeholder="This Saturday"></label>
+        <label>Headline<input id="designHeadline" required maxlength="54" placeholder="Open mic night"></label>
+        <label>Details (optional)<input id="designDetail" maxlength="82" placeholder="Sign up at the counter"></label>
+        <p id="designError" class="venueError" role="alert"></p>
+        <button id="designNext">Review &amp; publish →</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="planDialog" aria-labelledby="planTitle">
+    <div class="venueHeading">
+      <h2 id="planTitle">Publish slide</h2>
+      <button id="planCancel" class="plain" type="button" data-close-venue>Cancel</button>
+    </div>
+    <div class="planPreview">
+      <img id="planImage" alt="Promotional artwork">
+      <div><strong id="planName"></strong><p class="hint">Private slide title</p></div>
+    </div>
+    <form id="planForm">
+      <label class="check"><input id="useSchedule" type="checkbox">Set a schedule</label>
+      <p id="alwaysHelp" class="hint">This slide can play any day, at any time.</p>
+      <fieldset id="planFields" hidden disabled>
+        <label>Time zone<select id="planZone" required></select></label>
+        <p class="hint" id="localClock"></p>
+        <fieldset>
+          <legend>Days to show</legend>
+          <div id="planDays"></div>
+        </fieldset>
+        <div class="planPair">
+          <label>First day<input id="planFirst" type="date"></label>
+          <label>Last day<input id="planLast" type="date"></label>
+        </div>
+        <p class="hint">Leave either date blank for no limit. The last day is included.</p>
+        <div class="planPair">
+          <label>Start time<input id="planStart" type="time"></label>
+          <label>End time<input id="planEnd" type="time"></label>
+        </div>
+        <p class="hint">Leave both times blank for all day. Overnight hours continue into the next morning.</p>
+      </fieldset>
+      <label class="check"><input id="planPaused" type="checkbox">Keep this slide paused</label>
+      <p id="planError" class="venueError" role="alert"></p>
+      <button id="planSave">Publish now</button>
+    </form>
+  </dialog>
+</div>

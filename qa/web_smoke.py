@@ -1,0 +1,225 @@
+"""Exercise Framelee in a fresh browser and a disposable loopback-only app."""
+
+import argparse
+import base64
+import json
+import os
+import secrets
+import socket
+import sys
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import uvicorn
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from PIL import Image
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+BRAND = ROOT / "pilot" / "brand"
+NUMBER = "+12025550190"  # Fictional 555 numbers throughout.
+sys.path.insert(0, str(ROOT))
+
+
+def bearer(token):
+    return {"Authorization": "Bearer " + token}
+
+
+@contextmanager
+def local_app():
+    # Windows needs its system environment when OpenSSL initializes.
+    key = Ed25519PrivateKey.generate()
+    password = secrets.token_urlsafe(32)
+    with tempfile.TemporaryDirectory(prefix="framelee-smoke-") as folder, patch.dict(os.environ, clear=True):
+        # Import only after clearing deployment settings. main builds an app at import.
+        import main
+
+        os.environ.update(
+            FRAME_DIR=folder, FRAME_PASSWORD=password, FAMILY="+12025550191=Example",
+            TELNYX_PUBLIC_KEY=base64.b64encode(key.public_key().public_bytes_raw()).decode(),
+            TELNYX_NUMBER=NUMBER, RAILWAY_PUBLIC_DOMAIN="localhost",
+        )
+        app = main.build()
+        # Keep background inbox workers off. The test processes one local fixture explicitly.
+        server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="error", access_log=False))
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+            thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+            thread.start()
+            try:
+                deadline = time.monotonic() + 10
+                while not server.started:
+                    if not thread.is_alive() or time.monotonic() > deadline:
+                        raise RuntimeError("Local smoke server failed to start")
+                    time.sleep(0.02)
+                with httpx.Client(base_url=origin, trust_env=False, timeout=10) as api:
+                    owner = api.post("/manage/family-code", headers=bearer(password)).raise_for_status().json()
+                    yield api, owner["code"], key, app.state.gallery
+            finally:
+                server.should_exit = True
+                thread.join(10)
+
+
+def submit_guest(api, key, gallery):
+    """Exercise the local webhook and decoder without downloading any remote media."""
+    payload = {
+        "id": secrets.token_hex(12), "from": {"phone_number": "+12025550193"},
+        "to": [{"phone_number": NUMBER}], "text": "Guest sample",
+        "media": [{"url": "fixture:guest.jpg", "content_type": "image/jpeg"}],
+    }
+    body = json.dumps({"data": {"event_type": "message.received", "payload": payload}}).encode()
+    stamp = str(int(time.time()))
+    signature = key.sign(stamp.encode() + b"|" + body)
+    api.post("/telnyx", content=body, headers={
+        "telnyx-timestamp": stamp, "telnyx-signature-ed25519": base64.b64encode(signature).decode(),
+    }).raise_for_status()
+    with patch("gallery.fetch", return_value=(BRAND / "cafe.jpg").read_bytes()):
+        if not gallery.process():
+            raise AssertionError("Expected one local guest photo")
+
+
+def personal(page, owner):
+    page.locator("#code").fill(owner)
+    page.locator("#enter").click()
+    expect(page.locator("#libraryTools")).to_be_visible()
+    page.locator("#addPhotos").click()
+    page.locator("#photoFiles").set_input_files(BRAND / "family.jpg")
+    page.locator("#viewUploads").click()
+    page.locator("#editCaption").click()
+    page.locator("#captionText").fill("Family sample")
+    page.locator("#saveCaption").click()
+    expect(page.locator("#photoCaption")).to_have_text("Family sample")
+    with page.expect_download() as saved:
+        page.locator("#downloadPhoto").click()
+    with Image.open(saved.value.path(), formats=["JPEG"]) as photo:
+        photo.verify()
+
+    page.locator("#peopleTab").click()
+    page.locator("#name").fill("Test sender")
+    page.locator("#phone").fill("+12025550192")
+    page.locator("#submit").click()
+    expect(page.locator("#senderInstructions")).to_contain_text(NUMBER)
+    page.locator("#senderName").fill("Updated sender")
+    page.locator("#saveSenderName").click()
+    expect(page.locator("#list")).to_contain_text("Updated sender")
+
+
+def pair_tv(page, api):
+    challenge = api.post("/manage/pair/start").raise_for_status().json()
+    page.locator("#tvTab").click()
+    page.locator("#digits").fill(challenge["code"])
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#pairForm button").click()
+    expect(page.locator("#pairStatus")).to_contain_text("Approved")
+    tv = api.post("/manage/pair/poll", headers=bearer(challenge["secret"])).raise_for_status().json()
+    page.locator("#sampleStyle").click()
+    expect(page.locator("#viewerImage")).to_have_js_property("naturalWidth", 1920)
+    page.locator("#closePlayer").click()
+    return bearer(tv["token"])
+
+
+def switch_mode(page, mode):
+    page.locator("#studioTab").click()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#switchMode").click()
+    expect(page.locator("#currentMode")).to_have_text(mode + " mode")
+    expect(page.locator("#switchMode")).to_be_enabled()
+
+
+def exercise(page, api, owner, key, gallery):
+    origin = str(api.base_url).rstrip("/")
+    errors = []
+
+    def local_only(route):
+        if route.request.url.startswith((origin + "/", "blob:" + origin + "/", "data:")):
+            route.continue_()
+        else:
+            errors.append("Blocked a request outside the smoke app")
+            route.abort()
+
+    def check_response(response):
+        if response.status == 401 and response.url == origin + "/manage/profile":
+            return  # Expected before sign-in and after sign-out.
+        if response.status >= 400:
+            errors.append(f"HTTP {response.status} on {response.request.resource_type}")
+
+    page.context.route("**/*", local_only)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("response", check_response)
+    page.set_default_timeout(10_000)
+    page.goto(origin + "/")
+    page.locator("#demoBusiness").click()
+    page.locator("#approveDemo").click()
+    expect(page.locator("#demoQueue")).to_contain_text("approved")
+    page.locator("#demoPersonal").click()
+    expect(page.locator("#demoHomeActions")).to_be_visible()
+
+    with page.expect_response(origin + "/manage/profile") as initial:
+        page.goto(origin + "/manage/")
+    assert initial.value.status == 401, "Expected a fresh browser session"
+    personal(page, owner)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Sender UI overflows on mobile"
+    tv = pair_tv(page, api)
+
+    def slides():
+        return api.get("/manage/slides", headers=tv).raise_for_status().json()["photos"]
+
+    family, = slides()
+    assert family["caption"] == "Family sample"
+    family_slide = "/manage/slide/" + family["id"]
+    api.get(family_slide, headers=tv).raise_for_status()
+    switch_mode(page, "Business")
+    page.locator("#photosTab").click()
+    expect(page.locator("#peopleTab")).to_be_hidden()
+    expect(page.locator("#libraryTools")).to_be_hidden()
+    assert api.get("/manage/library", headers=bearer(owner)).status_code == 409
+    assert not slides(), "Personal photos appeared on a Business TV"
+    assert api.get(family_slide, headers=tv).status_code == 404, "Cached Personal slide still available"
+    submit_guest(api, key, gallery)
+    page.locator("#reviewTab").click()
+    caption = page.locator("#requests input")
+    expect(caption).to_have_value("Guest sample")
+    assert not slides(), "A guest photo appeared before approval"
+    caption.fill("Approved sample")
+    page.locator("#requests .approve").click()
+    expect(page.locator("#requests article")).to_have_count(0)
+    guest, = slides()
+    assert guest["sender"] == "Guest" and guest["caption"] == "Approved sample"
+
+    switch_mode(page, "Personal")
+    assert slides() == [family], "The original Personal slideshow did not return"
+    page.locator("#photosTab").click()
+    expect(page.locator("#photoCaption")).to_have_text("Family sample")
+    with page.expect_response(origin + "/manage/profile") as logged_out:
+        page.locator("#exit").click()
+    assert logged_out.value.status == 401, "Session remained active after sign-out"
+    expect(page.locator("#login")).to_be_visible()
+    expect(page.locator("#portal")).to_be_hidden()
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chrome", action="store_true", help="Use installed Chrome instead of Playwright Chromium")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("Run without Python optimization so all assertions execute")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            channel="chrome" if args.chrome else None, headless=True,
+            args=["--no-proxy-server", "--disable-background-networking",
+                  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+        )
+        try:
+            with local_app() as fixture:
+                exercise(browser.new_page(service_workers="block"), *fixture)
+        finally:
+            browser.close()
+    print("PASS: public demo, Personal photos, senders, TV pairing and preview, Business review, sign out")

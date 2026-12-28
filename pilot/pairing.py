@@ -3,6 +3,7 @@ import io
 import json
 import secrets
 import time
+from typing import Literal
 
 import qrcode
 from fastapi import HTTPException, Request, Response
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field
 class Approval(BaseModel):
     code: str = Field(pattern=r"^[0-9]{8}$")
     name: str = Field(min_length=1, max_length=40)
+    mode: Literal["personal","business"] | None = None
 
 
 class Preferences(BaseModel):
@@ -26,6 +28,9 @@ def setup(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS challenges(
             secret TEXT PRIMARY KEY, code TEXT UNIQUE, expires INTEGER, home TEXT, name TEXT);
+        CREATE TABLE IF NOT EXISTS challenge_modes(
+            secret TEXT PRIMARY KEY REFERENCES challenges(secret) ON DELETE CASCADE,
+            mode TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS devices(
             id TEXT PRIMARY KEY, home TEXT, name TEXT, token TEXT UNIQUE, linked INTEGER);
         CREATE TABLE IF NOT EXISTS styles(home TEXT PRIMARY KEY, revision TEXT, prefs TEXT);
@@ -49,7 +54,7 @@ def disconnect(db, home):
     db.execute("DELETE FROM devices WHERE home=?", (home,))
 
 
-def mount(app, registry, household, portal_url, reserved, digest, slides):
+def mount(app, registry, household, portal_url, reserved, digest, slides, on_pair=None, frame_mode=None):
     def base():
         if not portal_url:
             raise HTTPException(503, "Missing public domain")
@@ -97,6 +102,12 @@ def mount(app, registry, household, portal_url, reserved, digest, slides):
                 WHERE code=? AND home IS NULL AND expires>?""",
                 (home,body.name.strip(),body.code,time.time())).rowcount:
                 raise HTTPException(409, "Code expired or already used. Check the TV for a new code.")
+            if frame_mode:
+                mode = frame_mode(home)
+                if body.mode and body.mode != mode:
+                    raise HTTPException(409, "Frame mode changed. Refresh and check this TV before pairing.")
+                db.execute("INSERT INTO challenge_modes SELECT secret,? FROM challenges WHERE code=?",
+                           (mode,body.code))
         return {"ok": True}
 
     @app.post("/pair/poll")
@@ -117,8 +128,16 @@ def mount(app, registry, household, portal_url, reserved, digest, slides):
             token = secrets.token_urlsafe(36)
             number = reserved if home == "original" else db.execute(
                 "SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
+            device = secrets.token_hex(12)
             db.execute("INSERT INTO devices VALUES(?,?,?,?,?)",
-                       (secrets.token_hex(12),home,row["name"],digest(token),int(time.time())))
+                       (device,home,row["name"],digest(token),int(time.time())))
+            if on_pair:
+                approval = db.execute("SELECT mode FROM challenge_modes WHERE secret=?", (key,)).fetchone()
+                if not approval:
+                    # A challenge approved before this upgrade has no recorded audience.
+                    # Ask for a new code rather than guessing who should see a gallery.
+                    raise HTTPException(410, "Check the new code on this TV.")
+                on_pair(home, device, approval[0])
             db.execute("DELETE FROM challenges WHERE secret=?", (key,))
         return dict(pending=False, token=token, number=number)
 

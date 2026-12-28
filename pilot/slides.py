@@ -13,9 +13,9 @@ from fastapi import HTTPException, Response
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
-    from . import business
+    from . import business, library, displays
 else:
-    import business
+    import business, library, displays
 
 SIZE = (1920, 1080)
 FRAMES = ("none", "white", "oak", "walnut", "gold", "instant", "holiday")
@@ -24,6 +24,7 @@ BACKGROUNDS = ("blur", "linen", "black")
 VERSION = "2.5"
 _lock = threading.Lock()
 _cache = OrderedDict()
+BLACK_KEY = "0"*48
 
 
 def package(config, original=False):
@@ -43,30 +44,42 @@ def package(config, original=False):
 
 
 @lru_cache(maxsize=1024)
-def portrait(header):
+def portrait(header, turned=False):
     try:
         with Image.open(io.BytesIO(header), formats=["JPEG"]) as image:
-            return image.height > image.width
+            return image.width > image.height if turned else image.height > image.width
     except (ValueError, OSError):
         return False
 
 
-def listing(gallery, pair, full_personal=False):
+def check_mode(db, expected_mode):
+    if expected_mode and ("business" if business.enabled(db) else "personal") != expected_mode:
+        raise HTTPException(409, "Frame mode changed. Open a fresh preview.")
+
+
+def listing(gallery, pair, full_personal=False, screen=None, expected_mode=None):
     # Normalized JPEG headers fit in the prefix. Avoid loading full photos on polls.
     col = ",substr(jpeg,1,2048)" if pair else ""
     with closing(gallery.connect()) as db:
         db.execute("BEGIN")
+        check_mode(db,expected_mode)
+        blanked, selection = displays.policy(db,screen)
+        if blanked:
+            # Existing players expect an image and can disconnect on a 401/403.
+            # An empty list would put the household's photo number on the TV.
+            return {"blanked":True, "photos":[dict(id=BLACK_KEY,sender="",caption="")]}
         table = business.library(db)
-        limit = "" if full_personal and table == "photos" else " LIMIT 100"
-        rows = db.execute(f"SELECT id,sender,caption{col} FROM {table} ORDER BY rowid DESC{limit}").fetchall()
-        if table == "business_photos":
+        if table == "photos":
+            rows = library.personal_rows(db, pair, full_personal, selection)
+        else:
+            where, args = business.guest_filter()
+            rows = db.execute(f"SELECT id,sender,caption{col} FROM {table} WHERE {where} ORDER BY rowid DESC LIMIT 100", args).fetchall()
             revision, frequency = db.execute("SELECT revision,frequency FROM display_settings").fetchone()
-            promos = [dict(id=k, sender="Promotion", caption="") for k, in db.execute(
-                "SELECT id FROM promotions WHERE active=1 ORDER BY rowid")]
+            promos = [dict(id=k, sender="Promotion", caption="") for k in business.active_promotions(db)]
     slides, pending = [], None
     for row in rows:
         photo, sender, caption = row[:3]
-        tall = pair and portrait(row[3])
+        tall = pair and portrait(row[3], len(row)>4 and bool(row[4] % 2))
         if tall and pending is not None:
             pending["id"] += "." + photo
             if table == "photos":
@@ -163,18 +176,33 @@ def render(images, layout, frame, background, branding=None):
     return out.getvalue()
 
 
-def tv_image(gallery, key):
+@lru_cache(maxsize=1)
+def blank_jpeg():
+    out = io.BytesIO()
+    Image.new("RGB",SIZE,"black").save(out,"JPEG")
+    return out.getvalue()
+
+
+def blank(key):
+    if key != BLACK_KEY:
+        raise HTTPException(404)
+    return Response(blank_jpeg(),media_type="image/jpeg",headers={"Cache-Control":"private, no-store"})
+
+
+def tv_image(gallery, key, screen=None):
     with closing(gallery.connect()) as db:
         db.execute("BEGIN")
+        blanked, selection = displays.policy(db,screen)
+        if blanked:
+            return blank(key)
         if not business.enabled(db):
-            row = db.execute("SELECT jpeg FROM photos WHERE id=?", (key,)).fetchone()
-            if not row:
+            if not library.allowed(db, key, selection):
                 raise HTTPException(404)
-            return Response(row[0], media_type="image/jpeg", headers={"Cache-Control":"private, no-store"})
-    return slide(gallery, key, "fit", "none", "blur")
+            return Response(library.image(db, key), media_type="image/jpeg", headers={"Cache-Control":"private, no-store"})
+    return slide(gallery, key, "fit", "none", "blur", screen=screen)
 
 
-def slide(gallery, key, layout, frame, background):
+def slide(gallery, key, layout, frame, background, screen=None, expected_mode=None):
     if layout not in LAYOUTS or frame not in FRAMES or background not in BACKGROUNDS:
         raise HTTPException(400)
     promo = re.fullmatch(r"p[0-9a-f]{48}", key)
@@ -191,22 +219,34 @@ def slide(gallery, key, layout, frame, background):
     # Authenticate at the route and check current membership before every cache hit.
     with _lock, closing(gallery.connect()) as db:
         db.execute("BEGIN")
+        check_mode(db,expected_mode)
+        blanked, selection = displays.policy(db,screen)
+        if blanked:
+            return blank(key)
         table = business.library(db)
-        guard = ""
+        guard, args = "", ()
         if promo:
-            if table != "business_photos":
+            if table != "business_photos" or not business.promotion_active(db, key):
                 raise HTTPException(404)
             table, guard = "promotions", " AND active=1"
         elif table == "business_photos":
+            where, args = business.guest_filter()
+            guard = " AND " + where
             if match[1] != db.execute("SELECT revision FROM display_settings").fetchone()[0]:
                 raise HTTPException(404)
         elif match[1]:
             raise HTTPException(404)
         data = _cache.get(cache_key)
         col = "1" if data else "jpeg"
-        rows = [db.execute(f"SELECT {col} FROM {table} WHERE id=?{guard}", (k,)).fetchone() for k in ids]
-        if not all(rows):
-            raise HTTPException(404)
+        if table == "photos":
+            if not all(library.allowed(db, k, selection) for k in ids):
+                raise HTTPException(404)
+            if not data:
+                rows = [(library.image(db, k),) for k in ids]
+        else:
+            rows = [db.execute(f"SELECT {col} FROM {table} WHERE id=?{guard}", (k,*args)).fetchone() for k in ids]
+            if not all(rows):
+                raise HTTPException(404)
         if not data:
             try:
                 images = [Image.open(io.BytesIO(row[0]), formats=["JPEG"]).convert("RGB") for row in rows]

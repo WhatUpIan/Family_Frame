@@ -1,0 +1,198 @@
+/* Personal gallery */
+#photoActions {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+  margin-inline: 1.35rem; padding-block: .45rem; border-top: 1px solid var(--line);
+}
+#photoActions button {
+  color: var(--fr-secondary); background: transparent; padding: .6rem .25rem;
+  font-size: .92rem; gap: .4rem; font-weight: 650; border-radius: .75rem;
+}
+#photoActions button:hover { background: var(--quiet); color: var(--fr-text) }
+#favoritePhoto[aria-pressed="true"] { color: var(--fr-link) }
+#favoritePhoto[aria-pressed="true"] .icon { fill: currentColor }
+.thumbnail.hasHeart { position: relative }
+.thumbnail.hasHeart::after {
+  content: "♥"; position: absolute; top: .45rem; right: .45rem; color: var(--fr-link); background: #161312df;
+  width: 1.8rem; height: 1.8rem; font: 1.15rem/1.8rem system-ui; border-radius: 50%;
+}
+#libraryTools { margin-top: var(--gap) }
+#libraryTools + .recent { margin-top: .95rem }
+.libraryBar,.playbackBar > div,.albumButtons,#browsePhotos,.dialogButtons,#albumTabs {
+  display: flex; gap: .6rem; flex-wrap: wrap; align-items: center;
+}
+.libraryBar { justify-content: space-between }
+#browsePhotos,#albumTabs { background: var(--fr-surface); padding: .25rem; gap: .15rem; border-radius: 2rem; max-width: 100% }
+#browsePhotos button,#browsePhotos select,#albumTabs button {
+  color: var(--fr-secondary); background: transparent; padding: .65rem 1rem;
+  font-size: .95rem; border-radius: 2rem; min-height: 2.75rem;
+}
+#browsePhotos select {
+  cursor: pointer; width: auto; max-width: min(30vw,16rem); border: 0; margin: 0;
+  font: inherit; font-weight: 650; font-size: .95rem; text-overflow: ellipsis;
+}
+#browsePhotos option { color: var(--fr-text); background: var(--fr-surface) }
+#browsePhotos button[aria-pressed="true"],#browsePhotos select.chosen,#albumTabs button[aria-pressed="true"] {
+  color: var(--fr-background); background: var(--fr-text); color-scheme: light;
+}
+#libraryTools .playbackBar { justify-content: flex-start; gap: .35rem .85rem; margin-top: .55rem; font-size: .93rem }
+.playbackBar > div { color: var(--fr-secondary); flex-wrap: nowrap; min-height: 2.75rem }
+#libraryStatus:not(:empty),#uploadMessage:not(:empty) { color: var(--fr-success); margin-top: .55rem; font-weight: 600 }
+.libraryError,#uploadResults { color: var(--fr-error) !important }
+.libraryError:not(:empty) { margin-top: .5rem }
+
+/* Search and group actions stay out of the way until requested. */
+#gallery .recent:has(#browseActions:not([hidden])) { gap: .5rem }
+#gallery .recent:has(#browseActions:not([hidden])) h2 { margin-right: auto }
+#browseActions,#photoSearch,#bulkActions,#bulkActions > div {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; min-width: 0;
+}
+#browseActions button { color: var(--fr-text) }
+#browseActions [aria-expanded="true"],#browseActions [aria-pressed="true"] { color: var(--fr-link); background: var(--quiet) }
+#photoSearch,#bulkActions { margin: 0 0 1.25rem }
+#photoQuery { flex: 1 1 12rem; margin: 0; border-radius: 1.5rem; padding-inline: 1.15rem }
+#photoQuery:placeholder-shown + #clearPhotoQuery { display: none }
+#searchResults { width: 100%; color: var(--fr-secondary); font-size: .9rem }
+#searchResults:empty { display: none }
+#bulkActions {
+  justify-content: space-between; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: 1rem;
+  background: var(--fr-surface); box-shadow: 0 .4rem 1.25rem #0002;
+}
+#bulkActions button,#bulkActions select { font-size: .95rem; padding: .65rem .85rem; min-height: 2.75rem }
+#bulkActions .plain { padding-inline: .55rem }
+#bulkActions select {
+  width: auto; max-width: min(100%,15rem); cursor: pointer; margin: 0; border-radius: 2rem;
+  font-weight: 600; text-overflow: ellipsis;
+}
+#bulkActions :disabled { opacity: .5; cursor: default }
+#bulkActions #libraryStatus:empty { display: none }
+#bulkActions #libraryStatus:not(:empty) { flex-basis: 100%; margin-top: 0 }
+#zipHidden { margin-top: .75rem; color: var(--fr-link); font-weight: 600 }
+#zipOptions .check { align-items: baseline }
+#zipOptions .check input { margin: 0; flex-shrink: 0 }
+#zipStatus:not(:empty) { margin-top: .75rem }
+.choosingPhotos .thumbnail { position: relative; scroll-margin-block: 9rem }
+.choosingPhotos .thumbnail::before {
+  content: ""; display: grid; place-items: center; position: absolute; top: .45rem; left: .45rem;
+  width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--fr-text);
+  background: #181513a6; color: var(--fr-background); font: bold 1.05rem/1 system-ui;
+}
+.choosingPhotos .thumbnail[aria-pressed="true"]::before { content: "✓"; background: var(--fr-text) }
+.choosingPhotos #removePhoto { display: none }
+.choosingPhotos #photoActions button { opacity: .55; cursor: default }
+@media (min-width: 46rem) and (min-height: 38rem) {
+  #bulkActions { position: sticky; top: .6rem; z-index: 2 }
+}
+@media (forced-colors: active) {
+  .thumbnail[aria-pressed="true"],#albumChoices button[aria-pressed="true"],
+  #libraryTools button[aria-pressed="true"],#browseActions button[aria-pressed="true"] {
+    outline: 3px solid Highlight; outline-offset: 1px;
+  }
+  .choosingPhotos .thumbnail::before { forced-color-adjust: none; background: Canvas; border-color: CanvasText; color: CanvasText }
+  .choosingPhotos .thumbnail[aria-pressed="true"]::before { background: Highlight; color: HighlightText }
+  .thumbnail.hasHeart::after { forced-color-adjust: none; background: Canvas; color: CanvasText }
+}
+
+/* Add photos */
+#fileDrop {
+  display: flex; flex-direction: column; gap: .2rem; width: 100%;
+  margin-top: 1.35rem; padding-block: 1.5rem; background: var(--quiet); color: var(--fr-text);
+  border: 1px dashed var(--fr-border); border-radius: 1rem;
+}
+#fileDrop:hover,#fileDrop.photoDrag { background: #ff491f14; border-color: var(--fr-link) }
+#fileDrop .icon { width: 1.6rem; height: 1.6rem; color: var(--fr-link); margin-bottom: .3rem }
+#dragHint { color: var(--fr-secondary); font-weight: 450; font-size: .93rem }
+#libraryUpload h3 { padding-top: 1rem; margin: 1.4rem 0 .55rem; border-top: 1px solid var(--line) }
+#uploadProgress { width: 100%; height: .6rem; accent-color: var(--fr-link); margin-top: 1rem }
+#uploadResults { max-height: 7rem; overflow: auto; margin: .5rem 0; font-size: .92rem; padding-left: 1.15rem }
+#uploadResults:empty { display: none }
+#viewUploads { margin-top: .75rem }
+#gallery.photoDrag::after {
+  content: "Drop photos to add them to this frame"; position: fixed; inset: 1rem; z-index: 4;
+  display: grid; place-content: center; padding: 1rem; text-align: center; font-size: 1.4rem; font-weight: 700;
+  border-radius: var(--radius); border: 2px dashed var(--fr-link); background: #181513ed; pointer-events: none;
+}
+.dialogButtons { justify-content: flex-end; margin-top: 1rem }
+.dialogButtons button { width: auto }
+#deleteAlbum { margin-right: auto; color: var(--fr-error) }
+
+/* Editing a slideshow album */
+#albumEditor { width: min(94%,44rem); max-height: 92vh; max-height: 92dvh; overscroll-behavior: contain }
+#albumForm { display: grid; gap: .8rem }
+#albumForm label { margin-block: .75rem }
+#albumTabs { background: var(--fr-background) }
+#albumTabs button { flex: 1 1 7.5em; padding-inline: .5rem; font-size: .92rem }
+#albumCount { margin: .7rem 0 0; color: var(--fr-secondary) }
+#albumChoices,#albumOrder {
+  margin: 0; padding: .35rem; max-height: min(22rem,42vh); max-height: clamp(9rem,92dvh - 27rem,24rem);
+  overflow-y: auto; scroll-padding: .35rem;
+}
+#albumChoices { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,7rem),1fr)); gap: .7rem }
+#albumChoices p { grid-column: 1 / -1; padding-block: 1rem }
+#albumChoices button {
+  padding: 0; position: relative; aspect-ratio: 1.2; border-radius: .8rem; background: var(--fr-background);
+  color: var(--fr-secondary); font-weight: 450; font-size: .86rem;
+}
+#albumChoices img,#albumOrder img { display: block; object-fit: cover; width: 100%; height: 100%; border-radius: inherit }
+#albumChoices button[aria-pressed="true"] { box-shadow: 0 0 0 .18rem var(--fr-action) }
+#albumChoices button:focus-visible { outline-color: var(--fr-text) }
+#albumChoices span {
+  position: absolute; top: .4rem; right: .4rem; background: var(--fr-text); color: var(--fr-background);
+  min-width: 1.65rem; height: 1.65rem; font-weight: 750; line-height: 1.65rem; border-radius: 2rem;
+}
+#albumChoices span:empty { display: none }
+#albumOrder { list-style: none }
+#albumOrder li {
+  display: flex; gap: .7rem; align-items: center; padding: .5rem 0; min-height: 4.4rem; cursor: grab;
+}
+#albumOrder li+li { border-top: 1px solid var(--line) }
+#albumOrder li.moveHere { box-shadow: inset 0 .2rem var(--fr-action) }
+#albumOrder img { width: 4.8rem; height: 3.6rem; border-radius: .55rem; background: var(--fr-background) }
+#albumOrder li b { min-width: 1.2rem; text-align: center; color: var(--fr-link) }
+#albumOrder span { font-size: .95rem }
+.orderControls { display: flex; gap: .35rem; margin-left: auto }
+.orderControls button { width: 2.75rem; height: 2.75rem; padding: 0; font-size: 1.15rem }
+.orderControls button:disabled { opacity: .35; cursor: default }
+#albumForm .dialogButtons { margin-top: .4rem }
+@media (pointer: coarse) { #dragHint { display: none } }
+@media (max-width: 65rem) {
+  #photoActions button { flex-direction: column; font-size: .86rem }
+}
+@media (max-width: 46rem) {
+  #gallery .recent:has(#browseActions:not([hidden])) h2 { flex-basis: 100% }
+  #browseActions { margin-right: auto; gap: .25rem }
+  #browseActions button { padding-inline: .3rem }
+  #photoQuery { flex-basis: 10rem }
+  #bulkActions { padding: .65rem; gap: .4rem }
+  #bulkActions > div { flex: 1 1 100%; gap: .35rem }
+  #bulkActions button,#bulkActions select { padding-inline: .65rem }
+  #bulkActions .plain { padding-inline: .25rem }
+  #bulkActions select { flex: 1 1 8.25rem; max-width: 100%; padding-inline: .4rem }
+  #bulkDownload,#bulkRemove { flex: 1 1 auto }
+  .choosingPhotos .thumbnail::before,.thumbnail.hasHeart::after {
+    width: min(1.5rem,7vw); height: min(1.5rem,7vw); font-size: min(1.05rem,5vw); line-height: min(1.5rem,7vw);
+  }
+  .choosingPhotos .thumbnail::before { top: .35rem; left: .35rem }
+  .thumbnail.hasHeart::after { top: .35rem; right: .35rem }
+  #browsePhotos { width: 100%; border-radius: 1rem }
+  #browsePhotos button,#browsePhotos select { flex: 1 1 5rem; padding-inline: .55rem; max-width: 100% }
+  .albumButtons { width: 100%; justify-content: flex-end }
+  #photoActions { margin-inline: .5rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,4.15rem),1fr)) }
+  #photoActions button { font-size: .82rem; gap: .35rem; padding-inline: 0 }
+  #libraryTools .playbackBar { margin-top: .25rem }
+  #setDefault { padding-inline: 0 }
+  .dialogButtons { gap: .35rem }
+}
+@media (max-width: 36rem) {
+  #albumEditor,#zipOptions { padding: min(1.1rem,4vw) }
+  #albumChoices { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .55rem }
+  #albumOrder li { gap: .4rem; flex-wrap: wrap }
+  #albumOrder li span { order: 1; width: 100%; font-size: .86rem; color: var(--fr-secondary) }
+  #albumOrder img { width: min(4.5rem,20vw); height: auto; aspect-ratio: 4 / 3 }
+  .orderControls {
+    display: grid; gap: .2rem; width: min(8.65rem,100%);
+    grid-template-columns: repeat(3,minmax(0,1fr));
+  }
+  .orderControls button { width: 100%; height: auto; min-height: 44px; aspect-ratio: 1 }
+  .dialogButtons button { padding-inline: .75rem }
+  #deleteAlbum { width: 100%; order: 1 }
+}

@@ -1,7 +1,8 @@
 const $ = id => document.getElementById(id);
 let loginMode='family', profile={}, admin = false, mine = false, operator = false;
-let pendingHome=null, requestId=crypto.randomUUID(), inviteText='';
+let pendingHome=null, pendingRequest=null, requestId=crypto.randomUUID(), inviteText='';
 let activation=/^#invite=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+if(activation)history.replaceState(null,'',location.pathname);
 const scanned = /^#pair=([0-9]{8})$/.exec(location.hash);
 if (scanned) {
   $('digits').value = scanned[1];
@@ -40,11 +41,20 @@ function action(fn) {
 }
 async function api(path, method='GET', data, binary=false) {
   const file=data instanceof Blob;
-  const result = await fetch("."+path, {method, headers: {'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'},body:file?data:JSON.stringify(data)});
+  const headers={'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'};
+  if(profile.context) headers['X-Frame-Context']=profile.context;
+  if(frameMode) headers['X-Frame-Mode']=frameMode;
+  const result = await fetch("."+path, {method,headers,body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
-    throw new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
+    if(profile.context && (result.status===412 || result.status===401 ||
+       (result.status===409 && detail==='Gallery mode changed. Refresh to continue.'))){
+      closePortal();
+    }
+    const problem=new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
       result.status===422 ? 'Check your entries and try again.' : typeof detail==='string' ? detail : 'Request failed. Try again.');
+    problem.status=result.status;
+    throw problem;
   }
   return binary ? result.blob() : result.json();
 }
@@ -59,15 +69,19 @@ function button(text,fn) {
   el.onclick=action(fn);
   return el;
 }
-function invite(data) {
+function invite(data,contact='') {
+  $('inviteContact').hidden=!contact;
+  $('inviteContact').textContent=contact;
   $('messages').hidden=!data.message;
   $('messages').removeAttribute('href');
   $('inviteTitle').textContent=data.number?'Frame photo number · '+data.number:'New family invitation';
   $('instructions').textContent='Share the invitation privately. It stops working once they create an email login.';
   inviteText=data.message || 'Join Framelee at '+document.querySelector('link[rel="canonical"]').href+' and enter this private invitation in the family password field: '+data.code;
-  if(data.message){
-    const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
-    $('messages').href='sms:'+data.cell+(ios?'&':'?')+'body='+encodeURIComponent(data.message);
+  if(data.state==='Link ready'){
+    $('messages').hidden=true;
+    $('instructions').textContent='Copy this single-use link and share it privately with the intended owner. It expires in 48 hours. No text or email was sent.';
+  }else if(data.message){
+    $('messages').href=messagesDraft(data.cell,data.message);
     const help=data.state==='Draft ready'?'Open Messages on your phone, check the recipient and tap Send. If the draft is blank, copy and paste the invitation.':
       data.state==='Accepted by Telnyx'?'Telnyx accepted the SMS. Refresh status for delivery updates.':
       'The family was saved. Check Telnyx before sending another copy.';
@@ -77,21 +91,90 @@ function invite(data) {
   $('newcode').textContent=data.message||data.code;
   $('invite').hidden=false;
   window.scrollTo(0,0);
+  $('copy').focus({preventScroll:true});
 }
 let section=scanned?'televisions':'gallery';
 const tabs={gallery:'photosTab',people:'peopleTab',review:'reviewTab',televisions:'tvTab',studio:'studioTab'};
 const studio=frameStudio();
+const library=frameLibrary();
+const security=frameSecurity();
+const access=frameAccess();
+const operations=frameOperations();
+const inbox=frameInbox();
+const displays=frameDisplays();
+const removed=removedPhotos();
+const senders=frameSenders();
+// The dashboard works as a home-screen shortcut without a service worker.
+// Photo and account responses must always go back through the signed-in app.
+let installPrompt=null;
+let installed=window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',event=>{
+  if(typeof event.prompt!=='function')return;
+  event.preventDefault();
+  installPrompt=event;
+  $('installNow').hidden=false;
+});
+window.addEventListener('appinstalled',()=>{
+  installed=true;
+  installPrompt=null;
+  $('phoneShortcut').hidden=$('installNow').hidden=true;
+  $('installStatus').textContent='Framelee is installed.';
+});
+$('phoneShortcut').onclick=()=>{
+  $('installStatus').textContent='';
+  $('installGuide').showModal();
+  if(!$('phoneQR').hidden && !$('phoneQRImage').src)$('phoneQRImage').src='./phone-qr.png';
+};
+$('closeInstall').onclick=()=>$('installGuide').close();
+$('installNow').onclick=async()=>{
+  const current=installPrompt;
+  if(!current)return;
+  installPrompt=null;
+  $('installNow').hidden=true;
+  try{
+    await current.prompt();
+    const result=await current.userChoice;
+    if(!installed && result?.outcome==='accepted')$('installStatus').textContent='Your browser is installing Framelee.';
+  }catch{
+    $('installStatus').textContent='Use the browser menu to save the dashboard.';
+  }
+};
+let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
+function clearFrame(){
+  ++refreshRun;
+  $('phoneShortcut').hidden=true;
+  galleryMark='';
+  clearInvite();
+  clearRecovery();
+  senders.setup(null);
+  removed.clear();
+  access.discard();
+  security.reset();
+  operations.reset();
+  inbox.reset();
+  for (const el of document.querySelectorAll('dialog[open]')) el.close();
+  library.reset();
+  studio.clear();
+  displays.reset();
+  clearPhotos();
+}
 function showSection(next){
   section=next;
   for(const [id,tab] of Object.entries(tabs)){
     $(id).hidden=admin ? id!=='people' : id!==section;
     $(tab).setAttribute('aria-pressed',id===section);
   }
+  if(!admin && next==='televisions')displays.check();
 }
 for(const [id,tab] of Object.entries(tabs)) $(tab).onclick=()=>showSection(id);
 $('frameSettings').onclick=()=>{
   showSection('televisions');
   $('tvTab').focus();
+};
+$('enrollJump').onclick=()=>{
+  if(!admin || $('add').hidden)return;
+  $('add').scrollIntoView({block:'start'});
+  ($('name').disabled?$('recipient'):$('name')).focus({preventScroll:true});
 };
 $('addPhotos').onclick=()=>{
   $('copyStatus').textContent='';
@@ -112,6 +195,7 @@ const observer=new IntersectionObserver(entries=>{
   for(const entry of entries) if(entry.isIntersecting) loadPicture(entry.target);
 },{rootMargin:'320px 0px'});
 function clearPhotos(){
+  library.select(null);
   observer.disconnect();
   $('featured').removeAttribute('src');
   $('surroundPhoto').removeAttribute('src');
@@ -123,6 +207,7 @@ function clearPhotos(){
 // The preview and thumbnail share a single authenticated download and object URL.
 async function loadPicture(img){
   observer.unobserve(img);
+  if(library.thumbnail?.(img))return;
   if(img.src || img.dataset.loading || !img.isConnected)return;
   img.dataset.loading='true';
   try {
@@ -145,12 +230,14 @@ function displayImage(img){
   }
 }
 function selectPhoto(index){
+  if(!pictures.length)return;
   pictures[selected]?.thumb.setAttribute('aria-pressed','false');
   selected=(index+pictures.length)%pictures.length;
   const {img,thumb,pic}=pictures[selected];
   thumb.setAttribute('aria-pressed','true');
   $('sender').textContent=(selected===0?'Latest photo':'Photo '+(selected+1))+' · '+pic.sender;
   $('photoCaption').textContent=pic.caption;
+  library.select(pic);
   displayImage(img);
   loadPicture(img);
 }
@@ -162,10 +249,11 @@ $('removePhoto').onclick=action(async()=>{
     await refresh();
   }
 });
-async function photos(){
-  const {photos}=await api(operator?'/archive':'/feed');
+async function photos(keep='',run=refreshRun,source=null){
+  const data=source || await api(operator?'/archive':'/feed');
+  if(run!==refreshRun || admin)return;
+  const photos=library.filter(data.photos);
   clearPhotos();
-  if(admin)return;
   $('empty').hidden=photos.length>0;
   $('preview').hidden=!photos.length;
   $('previousPhoto').hidden=$('nextPhoto').hidden=photos.length<2;
@@ -186,20 +274,47 @@ async function photos(){
     $('photos').append(thumb);
     observer.observe(img);
   }
-  if(photos.length)selectPhoto(0);
+  if(photos.length)selectPhoto(Math.max(0,photos.findIndex(p=>p.id===keep)));
 }
-async function refresh(){
+async function refresh(keep=''){
+  const run=++refreshRun;
+  refreshing=true;
+  try{await renderPortal(run,keep);}
+  finally{if(run===refreshRun)refreshing=false;}
+}
+async function renderPortal(run,keep){
   let a=await api(mine?'/account?mine=true':'/account');
+  if(run!==refreshRun)return;
   if(a.role==='admin' && a.original) {
     operator=true;
-    if(scanned && $('login').hidden===false){
+    if(scanned && !frameKey){
       mine=true;
       a=await api('/account?mine=true');
     }
   }
+  if(run!==refreshRun)return;
+  const nextKey=[a.role,a.number,a.mode].join('/');
+  if(frameKey && nextKey!==frameKey){
+    removed.clear();
+    operations.reset();
+    inbox.reset();
+    library.reset();
+    studio.clear();
+    displays.reset();
+    clearPhotos();
+    galleryMark='';
+  }
+  frameKey=nextKey;
+  frameMode=a.mode;
   admin=a.role==='admin';
   pendingHome=null;
-  $('reloadHomes').hidden=!admin;
+  pendingRequest=null;
+  $('delivery').disabled=false;
+  $('requestEnrollment').hidden=true;
+  $('requestEnrollment').textContent='';
+  senders.setup(a);
+  $('reloadHomes').hidden=a.mode==='business';
+  $('reloadHomes').textContent=admin?'Refresh status':'Refresh list';
   $('cancelInvite').hidden=true;
   $('contact').hidden=$('contact').disabled=!admin;
   $('name').disabled=false;
@@ -209,8 +324,19 @@ async function refresh(){
     $('consent').checked=false;
   }else clearInvite();
   const business=a.mode==='business';
+  const mark=admin?null:await api('/changes');
+  if(run!==refreshRun)return;
   await studio.setup(a);
+  if(run!==refreshRun)return;
+  await library.setup(a);
+  if(run!==refreshRun)return;
   setupFlow(a);
+  security.setup(profile);
+  $('adminPanels').hidden=!admin;
+  $('enrollJump').hidden=!admin || a.homes.length>=a.limit;
+  if(admin){inbox.setup(a);operations.setup(a);}
+  else{operations.reset();inbox.reset();}
+  if(run!==refreshRun)return;
   $('switcher').hidden=!operator;
   $('mine').setAttribute('aria-pressed',!admin);
   $('organize').setAttribute('aria-pressed',admin);
@@ -229,16 +355,20 @@ async function refresh(){
     box.append(node('strong',amount),node('span',label));
     $('metrics').append(box);
   }
-  if(!admin) await household(a);
+  if(!admin) await household(a,run);
+  if(run!==refreshRun)return;
   $('login').hidden=true;
   $('portal').hidden=$('exit').hidden=false;
+  $('phoneShortcut').hidden=installed;
   $('title').textContent=admin?'Frame overview':a.name;
-  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled':(business?'Business':'Personal')+' · Text photos to '+a.number;
+  const businessCount=admin?a.homes.filter(h=>h.mode==='business').length:0;
+  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled · '+(a.homes.length-businessCount)+' Personal · '+businessCount+' Business':
+    (business?'Business':'Personal')+' · Text photos to '+a.number;
   $('listtitle').textContent=admin?'Families & businesses':'Approved senders';
   $('action').textContent=admin?'Enroll a frame':'Add a sender';
   $('namelabel').textContent=admin?'Family or business name':'Display name';
   $('phonelabel').textContent=admin?'Dedicated pilot MMS number':'Mobile number';
-  $('note').textContent=admin?'Assign a new Telnyx number on the pilot profile. Leave your original number on its existing profile.':'Use the same number again to update a display name.';
+  $('note').textContent=admin?'Assign a new Telnyx number on the pilot profile. Leave your original number on its existing profile.':'They can text photos to the frame. Only the owner can open the dashboard. You can share instructions after saving.';
   $('submit').textContent=admin?'Enroll family':'Save sender';
   $('add').hidden=admin && a.homes.length>=a.limit;
   $('full').hidden=!$('add').hidden;
@@ -248,7 +378,7 @@ async function refresh(){
   if(admin) clearPhotos();
   if(admin){ changeSource(); deliveryMode(); }
   $('list').replaceChildren();
-  for(const entry of admin?a.homes:a.senders){
+  for(const entry of admin?a.homes:business?[]:a.senders){
     const row=node('div',null,'row'), info=node('div');
     info.append(node('b',entry.name),node('span',entry.number));
     if(admin) info.append(node('span',[entry.mode==='business'?'Business · '+entry.pending+' to review':'Personal · '+countLabel(entry.approved,'sender'),countLabel(entry.paired,'paired TV'),countLabel(entry.photos,'photo')].join(' · ')),
@@ -256,8 +386,11 @@ async function refresh(){
     if(entry.invitation){
       const meta=entry.invitation;
       info.append(node('span',meta.state+(meta.cell?' · '+meta.cell:''),'inviteState'));
-      if(meta.state!=='Active')info.append(button(meta.cell?'Reissue invitation':'Invite by text',async()=>{
+      if(meta.state!=='Active')info.append(button(meta.name?'Reissue invitation':'Prepare invitation',async()=>{
         clearInvite();
+        pendingRequest=null;
+        $('requestEnrollment').hidden=true;
+        $('delivery').disabled=false;
         pendingHome=entry;
         $('enrollMode').hidden=true;
         $('newMode').value=entry.mode;
@@ -268,7 +401,7 @@ async function refresh(){
         $('phoneRow').hidden=$('phone').disabled=$('assignment').hidden=true;
         $('recipient').value=meta.name||'';
         $('cell').value=meta.cell||'';
-        $('delivery').value='messages';
+        $('delivery').value=meta.name && !meta.cell?'link':'messages';
         $('consent').checked=false;
         $('add').hidden=$('cancelInvite').hidden=false;
         $('full').hidden=$('note').hidden=true;
@@ -281,26 +414,78 @@ async function refresh(){
     if(entry.id==='original') row.append(button('Family code',async()=>{
       if(confirm('Issue a new family-only login? This resets the family-only password and signs out those users. Your administrator password and connected TVs will stay the same.')) invite(await api('/family-code','POST'));
     }));
-    else row.append(button(admin?'Reset access':'Remove',async()=>{
-      if(admin){
-        if(!confirm('Reset login, sign out users and revoke TV access for '+entry.name+'?')) return;
-        invite(await api('/homes/'+entry.id+'/reset','POST'));
-      } else {
-        if(!confirm('Stop accepting new photos from '+entry.name+'?'))return;
-        await api('/senders/remove','POST',entry);
-      }
-      await refresh();
-    }));
+    else if(admin){
+      const manage=button('Manage access',()=>access.open(entry));
+      manage.setAttribute('aria-haspopup','dialog');
+      manage.setAttribute('aria-label','Manage access for '+entry.name);
+      row.append(manage);
+    }else row.append(senders.manage(entry));
     $('list').append(row);
   }
   if(!$('list').children.length) $('list').textContent=admin?'Add your first pilot household.':'Add the people who can send photos.';
-  if(!admin)await photos();
+  if(!admin)await photos(keep,run);
+  if(run===refreshRun)galleryMark=mark?.revision||'';
 }
+function canUpdate(){
+  return !document.hidden && !$('portal').hidden && !admin && !refreshing && !library.busy() &&
+    !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select,[contenteditable]');
+}
+async function checkUpdates(){
+  if(checking || !canUpdate())return;
+  if(section==='televisions')return displays.check();
+  if(section!=='gallery' || !galleryMark)return;
+  checking=true;
+  const run=refreshRun;
+  try{
+    const mark=await api('/changes');
+    if(run===refreshRun && mark.revision!==galleryMark && section==='gallery' && canUpdate())
+      await refresh(pictures[selected]?.pic.id);
+  }catch(e){
+    // A temporary network loss should leave the current image and edits alone.
+    if(e.status===403)error(e);
+  }finally{checking=false;}
+}
+setInterval(checkUpdates,30000);
+document.addEventListener('visibilitychange',checkUpdates);
+// Owner sessions are shared by tabs on this origin. Check even when a
+// dialog, a draft, or an administrator panel suspends the gallery refresh.
+let sessionChannel, verifying=false, recheck=false, leaving=false;
+function closePortal(){
+  if(leaving)return;
+  leaving=true;
+  $('portal').hidden=$('exit').hidden=$('openFailed').hidden=true;
+  clearFrame();
+  location.replace(location.pathname);
+}
+async function checkSession(){
+  if(!profile.context || leaving)return;
+  if(verifying){recheck=true;return;}
+  verifying=true;
+  try{
+    const latest=await api('/profile');
+    if(latest.context!==profile.context || latest.email!==profile.email)closePortal();
+  }catch{
+    // The API handles ended sessions. Leave unsaved work alone when offline.
+  }finally{
+    verifying=false;
+    if(recheck){recheck=false;checkSession();}
+  }
+}
+try{
+  sessionChannel=new BroadcastChannel('framelee-login');
+  sessionChannel.onmessage=checkSession;
+}catch{} // Tab focus still provides a check when storage is restricted.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession();});
+window.addEventListener('focus',checkSession);
+window.addEventListener('pageshow',event=>{if(event.persisted)checkSession();});
+setInterval(()=>{if(!document.hidden && !canUpdate())checkSession();},60000);
 function countLabel(n, label) {
   return n+' '+label+(n===1?'':'s');
 }
 function mode(next) {
   loginMode=next;
+  $('code').minLength=next==='activate' || next==='reset'?12:1;
+  security.mode(next);
   const family=next==='family', reset=next==='reset';
   $('mailLabel').hidden=family;
   $('mail').required=!family;
@@ -318,40 +503,77 @@ function mode(next) {
 }
 $('mode').onclick=()=>mode(loginMode==='family'?'email':'family');
 $('forgot').onclick=()=>mode('reset');
+$('usedInvitation').onclick=()=>{
+  if($('enter').disabled)return;
+  activation=null;
+  $('usedInvitation').hidden=true;
+  $('mode').hidden=false;
+  mode('email');
+  $('welcome').textContent='Sign in with the email and password you chose when you activated your account.';
+  $('mail').focus();
+};
 function showKey(data){
   $('backup').hidden=false;
   $('recovery').textContent=data.recovery;
   window.scrollTo(0,0);
+  $('keyTitle').focus({preventScroll:true});
 }
-$('secured').onclick=()=>{$('recovery').textContent='';$('backup').hidden=true};
+function clearRecovery(){
+  $('recovery').textContent='';
+  $('backup').hidden=true;
+}
+$('secured').onclick=()=>{
+  clearRecovery();
+  if(!$('openFailed').hidden)$('retryPortal').focus();
+  else if(!$('portal').hidden)$(admin?'reloadHomes':'addPhotos').focus();
+};
 async function openPortal(){
   profile=await api('/profile');
   await refresh();
 }
+async function afterSignIn(){
+  $('login').hidden=$('openFailed').hidden=true;
+  $('exit').hidden=false;
+  try{
+    await openPortal();
+  }catch(e){
+    if(!leaving)$('openFailed').hidden=false;
+    throw e;
+  }
+}
+$('retryPortal').onclick=action(afterSignIn);
 $('signin').onsubmit=action(async()=>{
   const body={password:$('code').value,remember:$('remember').checked};
+  if(activation || loginMode==='reset')body.confirm=$('confirmPassword').value;
   if(loginMode==='family' && /^[0-9]{4} ?[0-9]{4}$/.test(body.password.trim()))throw new Error('That looks like a TV code. Enter your password or invitation here. We’ll confirm the TV next.');
   if(loginMode!=='family')body.email=$('mail').value;
   if(activation){
     body.invitation=activation[1];
     showKey(await api('/activate','POST',body));
     activation=null;
-    history.replaceState(null,'',location.pathname);
   }else if(loginMode==='reset'){
     body.key=$('key').value;
     showKey(await api('/recover','POST',body));
   }else await api('/login','POST',body);
   $('signin').reset();
-  await openPortal();
+  sessionChannel?.postMessage('changed');
+  await afterSignIn();
 });
 $('register').onsubmit=action(async()=>{
-  showKey(await api('/register','POST',{email:$('email').value,password:$('password').value,remember:$('trust').checked}));
+  showKey(await api('/register','POST',{email:$('email').value,password:$('password').value,confirm:$('registerConfirm').value,remember:$('trust').checked}));
   $('register').reset();
-  await openPortal();
+  sessionChannel?.postMessage('changed');
+  await afterSignIn();
 });
-$('exit').onclick=action(async()=>{await api('/logout','POST');location.replace(location.pathname)});
+$('exit').onclick=action(async()=>{
+  await api('/logout','POST');
+  sessionChannel?.postMessage('changed');
+  closePortal();
+});
 function clearInvite(){
   $('invite').hidden=true;
+  $('inviteContact').hidden=true;
+  $('inviteContact').textContent=$('inviteTitle').textContent=$('instructions').textContent='';
   $('messages').removeAttribute('href');
   $('newcode').textContent=inviteText='';
 }
@@ -361,16 +583,47 @@ $('copy').onclick=action(async()=>{
   $('copy').textContent='Copied';
   setTimeout(()=>$('copy').textContent='Copy invitation',1500);
 });
+function prepareRequest(row){
+  clearInvite();
+  $('add').reset();
+  $('add').hidden=false;
+  $('action').textContent='Prepare a private invitation';
+  $('requestEnrollment').hidden=false;
+  $('requestEnrollment').textContent='Request '+row.reference+' · '+row.email+' (unverified). Confirm the contact before sharing.';
+  $('cancelInvite').hidden=false;
+  $('enrollMode').hidden=$('assignment').hidden=false;
+  $('newMode').value=row.topic==='business'?'business':'personal';
+  pendingRequest={id:row.id,version:row.version};
+  pendingHome=null;
+  requestId=crypto.randomUUID();
+  $('delivery').value='link';
+  $('delivery').disabled=true;
+  $('recipient').value=row.name.slice(0,32);
+  $('name').disabled=false;
+  $('name').value=row.name.slice(0,32);
+  $('note').hidden=false;
+  changeSource();
+  deliveryMode();
+  $('add').scrollIntoView({block:'start'});
+  $('name').focus({preventScroll:true});
+}
 function deliveryMode(){
   const auto=$('delivery').value==='telnyx';
+  const link=$('delivery').value==='link';
+  $('contactHint').hidden=$('cellRow').hidden=$('cell').disabled=link;
   $('consentBox').hidden=!auto;
   $('consent').required=auto;
+  if(link){
+    $('smsNote').textContent='Creates a single-use link valid for 48 hours. No automatic message or sender approval.';
+    $('submit').textContent=pendingHome?'Prepare replacement link':'Enroll & prepare link';
+    return;
+  }
   $('smsNote').textContent=auto?'One text will be sent from the assigned photo number. Carrier charges may apply.':
     'Prepare a private text to review and send on your phone.'+($('autoText').disabled?' Telnyx SMS is off until outbound messaging is approved and enabled.':'');
   $('submit').textContent=(pendingHome?'':'Enroll & ')+(auto?'Send SMS':'Prepare invitation');
 }
 $('delivery').onchange=deliveryMode;
-$('cancelInvite').onclick=$('reloadHomes').onclick=action(async()=>{$('add').reset();await refresh()});
+$('cancelInvite').onclick=$('reloadHomes').onclick=action(async()=>{if(admin)$('add').reset();await refresh()});
 $('add').onsubmit=action(async()=>{
   let number=$('phone').value.replace(/[ ().-]/g,'');
   if(/^\d{10}$/.test(number))number='+1'+number;
@@ -383,25 +636,30 @@ $('add').onsubmit=action(async()=>{
     let cell=$('cell').value.replace(/[ ().-]/g,'');
     if(/^\d{10}$/.test(cell))cell='+1'+cell;
     if(/^1\d{10}$/.test(cell))cell='+'+cell;
-    if(!/^\+1[2-9]\d{9}$/.test(cell))throw new Error('Enter a US cellphone with area code.');
+    const link=$('delivery').value==='link';
+    if(!link && !/^\+1[2-9]\d{9}$/.test(cell))throw new Error('Enter a US cellphone with area code.');
     const body={name:$('recipient').value.trim(),cell,method:$('delivery').value,consent:$('consent').checked,request_id:requestId};
+    if(link){delete body.cell;body.consent=false;}
+    if(pendingRequest)data.inquiry=pendingRequest;
     const warning=pendingHome?'This replaces the previous invitation and signs out unregistered web sessions. Changing the contact can remove their previously added sender. ':'';
     const message=body.method==='telnyx'?'Send a text now to ':'Prepare a private invitation for ';
     const ending=data.mode==='business'?' for '+data.name+'? Every guest photo will need review.':' and approve this phone for '+data.name+'?';
-    if(!confirm(warning+message+cell+ending))return;
+    if(!confirm(warning+(link?'Create a private activation link for '+data.name+'? No message will be sent.':message+cell+ending)))return;
+    const contact=pendingRequest?body.name+' · '+$('requestEnrollment').textContent:'';
     const result=pendingHome?await api('/homes/'+pendingHome.id+'/invite','POST',body):await api('/homes','POST',{...data,invite:body});
     requestId=crypto.randomUUID();
-    invite(result);
+    invite(result,contact);
   }
-  else await api('/senders','PUT',data);
+  else await api('/senders','PUT',{...data,only_new:true});
   $('add').reset();await refresh();
+  if(!admin)senders.added(data.number);
 });
 $('refresh').onclick=action(refresh);
 $('revoke').onclick=action(async()=>{
   if(confirm('Disconnect this household’s Roku package?')){await api('/roku','DELETE');await refresh();}
 });
 
-async function household(a){
+async function household(a,run){
   $('photoNumber').textContent=a.number;
   $('textPhoto').href='sms:'+a.number;
   const status=$('frameStatus');
@@ -409,31 +667,12 @@ async function household(a){
   status.textContent=a.devices.length?'Paired · '+a.devices.map(d=>d.name).join(', '):
     a.protected || a.issued?'Older TV package active':'No paired TVs yet';
   $('manageTVs').textContent=a.devices.length?'Manage TVs':'Connect a TV';
-  $('devices').replaceChildren();
-  for(const d of a.devices){
-    const row=node('div',null,'row');
-    row.append(node('b',d.name),button('Disconnect',async()=>{
-      if(!confirm('Disconnect '+d.name+'?'))return;
-      await api('/devices/'+d.id,'DELETE');
-      await refresh();
-    }));
-    $('devices').append(row);
-  }
-  $('issued').textContent=a.protected?'Your original TV package remains active.':a.issued?'Older TV package active.':a.devices.length?'':'No paired TVs yet.';
+  await displays.setup(a);
+  $('issued').textContent=a.protected?'Your original Roku package remains active.':a.issued?'Older TV package active.':a.devices.length?'':'No paired TVs yet.';
   $('revoke').hidden=!a.issued;
   Object.keys(choices).forEach((key,i)=>$(key).selectedIndex=a.style?.options[i]??0);
-  const removed=await api('/removed');
-  $('bin').hidden=!removed.length;
-  $('deleted').replaceChildren();
-  $('binTitle').textContent='Removed photos ('+removed.length+')';
-  for(const photo of removed){
-    const row=node('div',null,'row');
-    row.append(node('span',photo.sender+' · '+(photo.caption||photo.id.slice(-6))),button('Restore',async()=>{
-      await api('/restore/'+photo.id,'POST');
-      await refresh();
-    }));
-    $('deleted').append(row);
-  }
+  const trash=await api('/removed?details=true');
+  if(run===refreshRun)removed.draw(trash);
 }
 $('mine').onclick=action(async()=>{mine=true;$('add').reset();await refresh()});
 $('organize').onclick=action(async()=>{mine=false;$('add').reset();await refresh()});
@@ -441,14 +680,15 @@ $('pairForm').onsubmit=action(async()=>{
   const code=$('digits').value.replace(/ /g,'');
   const name=$('deviceName').value.trim();
   if(!confirm('Does your own TV show '+code+'? Confirm to share this gallery with '+name+'.'))return;
-  await api('/pair/approve','POST',{code,name});
+  await api('/pair/approve','POST',{code,name,mode:frameMode});
   $('digits').value='';
   $('pairStatus').textContent='Approved. Your TV should start in a few seconds.';
-  setTimeout(()=>refresh().catch(error),4500);
+  setTimeout(()=>displays.check(),4500);
 });
 $('preferences').onsubmit=action(async()=>{
   const settings=Object.fromEntries(Object.keys(choices).map(k=>[k,$(k).selectedIndex]));
   await api('/style','PUT',settings);
+  await displays.check();
   $('saved').textContent='Saved. Paired TVs will pick this up on their next refresh.';
 });
 
@@ -480,12 +720,13 @@ function setupFlow(a){
   }
   $('phoneRow').hidden=$('phone').disabled=false;
   if(a.mode==='business')return;
-  if((scanned && $('digits').value) || (a.protected && a.photos && a.devices.length))return;
+  const connected=a.connected??Boolean(a.devices.length);
+  if((scanned && $('digits').value) || (a.protected && a.photos && connected))return;
   const steps=[
     [!!profile.email,'Create a login','Save your email, password and recovery key.','signup'],
     [a.senders.length>0,'Add a sender','Enter your personal mobile number.','add'],
-    [a.photos>0,'Send a picture','Text a photo to '+a.number+' and check for it here.','gallery'],
-    [a.devices.length>0,'Connect a TV','Install the ZIP on Roku, scan the QR and confirm the digits.',scanned?'connect':'tv']
+    [a.photos>0,'Add a picture','Upload a picture or text one to '+a.number+'.','gallery'],
+    [connected,'Connect a TV','Install the ZIP on Roku, scan the QR and confirm the digits.',scanned?'connect':'tv']
   ];
   const count=steps.filter(s=>s[0]).length;
   $('guide').hidden=count===steps.length;
@@ -494,12 +735,15 @@ function setupFlow(a){
   steps.forEach(([done,title,description,id],i)=>{
     const box=node('div',null,done?'done':'todo');
     box.append(node('b',(done?'✓ ':i+1+'. ')+title));
-    if(!done)box.append(node('p',description),button(id==='gallery'?'Check photos':'Continue →',async()=>{
-      if(id==='gallery'){showSection('gallery');await refresh();}
+    const labels={gallery:'Add photos',add:'Add sender',connect:'Connect TV',tv:'Connect TV',signup:'Create login'};
+    if(!done)box.append(node('p',description),button(labels[id],()=>{
+      if(id==='gallery'){showSection('gallery');$('addPhotos').click();return;}
       if(id==='add')showSection('people');
       if(id==='connect' || id==='tv')showSection('televisions');
       if(id==='signup')$('signup').open=true;
-      $(id).scrollIntoView({block:'center'});
+      const target=$(id==='signup'?'email':id==='add'?'name':'digits');
+      target.scrollIntoView({block:'center'});
+      target.focus({preventScroll:true});
     }));
     $('steps').append(box);
   });
@@ -511,12 +755,13 @@ window.addEventListener('hashchange',()=>{
 if(activation){
   mode('activate');
   $('greeting').textContent='Join Framelee';
-  $('welcome').textContent='Create your private family login. Save the recovery key on the next screen.';
+  $('welcome').textContent='Create your private Framelee login. Save the recovery key on the next screen.';
   $('passLabel').textContent='Choose a password · 12 characters or more';
   $('code').minLength=12;
   $('code').autocomplete='new-password';
   $('enter').textContent='Activate my account →';
   $('forgot').hidden=$('mode').hidden=true;
+  $('usedInvitation').hidden=false;
 }else openPortal().catch(()=>{$('login').hidden=false});
 $('reserve').onsubmit=action(async()=>{
   let n=$('spare').value.replace(/[ ().-]/g,'');

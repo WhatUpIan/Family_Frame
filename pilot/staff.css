@@ -1,0 +1,17 @@
+header strong { color: var(--fr-secondary); font-size: .95rem }
+#leave { margin-left: auto; color: var(--fr-text) }
+#entrance { width: min(100%,31rem); margin: min(9vh,6rem) auto }
+#entrance h1 { font-size: clamp(2rem,4.5vw,2.7rem); margin-bottom: 1rem }
+#entrance .hint { margin-top: 1rem }
+#identity { margin-top: .5rem }
+#welcomeReviewer { margin-bottom: var(--gap); border: 1px solid var(--fr-link) }
+#welcomeReviewer code { user-select: all; font-size: 1.1rem }
+#closePhoto { width: 100% }
+#desk .inspect img:not([src]) { color: var(--fr-secondary) }
+@media (max-width: 30rem) {
+  header { gap: .4rem }
+  header strong { font-size: .82rem }
+  header .brand { width: 34vw }
+  #leave { padding-inline: 0 }
+  #desk .approve { margin-right: .4rem }
+}

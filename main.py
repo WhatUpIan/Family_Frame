@@ -10,7 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from gallery import create_app
-from pilot import links, slides
+from pilot import links, slides, public_site
 
 
 def build():
@@ -59,11 +59,7 @@ def build():
         # Keep the 2.5 JSON probe for clients that don't explicitly request HTML.
         response.headers["Vary"] = "Accept"
         if hasattr(app.state, "portal") and "text/html" in request.headers.get("accept", "").lower():
-            return links.page(Path(__file__).parent / "pilot" / "home.html", origin, "/manage", headers={
-                "Vary": "Accept",
-                "Referrer-Policy": "no-referrer",
-                "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-            })
+            return public_site.page("",origin)
         return {"status": "Family Frame is online."}
 
     @app.get("/roku")
@@ -88,6 +84,8 @@ def build():
             "Content-Disposition":'attachment; filename="FamilyFrame-Live.zip"'})
     from upgrade import attach
     attach(app, root, password)
+    if hasattr(app.state,"portal"):
+        public_site.mount(app,origin)
     return app
 
 
