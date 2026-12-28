@@ -37,10 +37,17 @@ sub init()
     m.linking = false
 end sub
 
+' Read the existing registry in place so the previous package also keeps working.
+function matchesPairingServer(savedServer as string, currentServer as string) as boolean
+    if savedServer = currentServer then return true
+    if currentServer <> "https://framelee.com/manage" then return false
+    return savedServer = "https://perceptive-courage-production-fc507ba8.up.railway.app/manage"
+end function
+
 sub launchGallery()
     if m.usePairing
         m.link = CreateObject("roRegistrySection","FamilyFramePair23")
-        if m.link.read("server") = m.config.url
+        if matchesPairingServer(m.link.read("server"), m.config.url)
             m.config.token = m.link.read("token")
             m.config.number = m.link.read("number")
         end if

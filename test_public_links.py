@@ -1,0 +1,95 @@
+"""Check both names for the same service using only disposable households."""
+import io
+import json
+import os
+import secrets
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import httpx
+import qrcode
+from fastapi.testclient import TestClient
+
+import test_upgrade
+from test_upgrade import bearer
+
+
+RAILWAY = "perceptive-courage-production-fc507ba8.up.railway.app"
+OLD = "https://" + RAILWAY
+SITE = "https://framelee.com"
+PORTAL = SITE + "/manage"
+
+
+class PublicLinks(unittest.TestCase):
+    def setUp(self):
+        self.f = test_upgrade.InPlace()
+        self.f.setUp()
+        self.addCleanup(self.f.doCleanups)
+        self.enterContext(patch.dict(os.environ, RAILWAY_PUBLIC_DOMAIN=RAILWAY))
+        self.c = self.enterContext(TestClient(self.f.build(), base_url=OLD))
+
+    def test_navigation_and_manual_share_from_both_hosts(self):
+        for host in (OLD, SITE):
+            home = self.c.get(host + "/", headers={"Accept": "text/html"}).text
+            dashboard = self.c.get(host + "/manage/").text
+            self.assertEqual(home.count('href="' + PORTAL + '/"'), 3)
+            self.assertIn('rel="canonical" href="' + SITE + '/"', home)
+            self.assertIn('rel="canonical" href="' + PORTAL + '/"', dashboard)
+            self.assertIn('href="' + PORTAL + '/tv.zip"', dashboard)
+            self.assertIn('href="' + SITE + '/"', dashboard)
+            self.assertNotIn(RAILWAY, home + dashboard)
+            self.assertNotIn("location.origin", self.c.get(host + "/manage/ui.js").text)
+            self.assertEqual(self.c.get(host + "/manage/account").status_code, 401)
+
+    def test_invite_and_resend_leave_telnyx_on_railway(self):
+        f = self.f
+        contact = dict(name="Pat", cell=f.sender, request_id=secrets.token_hex(16), method="messages")
+        draft = self.c.post("/manage/homes", headers=f.admin, json=dict(
+            name="Oak", number=f.other, invite=contact)).json()
+        self.assertIn(PORTAL + "/#invite=", draft["message"])
+        home = self.c.get("/manage/account", headers=f.admin).json()["homes"][1]["id"]
+        contact.update(method="telnyx", consent=True, request_id=secrets.token_hex(16))
+        with patch.dict(os.environ, TELNYX_INVITES_ENABLED="true", TELNYX_API_KEY="mock",
+                        TELNYX_MESSAGING_PROFILE_ID="test"), \
+                patch("pilot.inventory.discover", return_value={f.other}) as inventory, \
+                patch("pilot.invites.httpx.post", return_value=httpx.Response(
+                    200, json={"data": {"id": "mock"}})) as send:
+            self.c.post("/manage/homes/" + home + "/invite", headers=f.admin,
+                        json=contact).raise_for_status()
+        inventory.assert_called_once_with(RAILWAY)
+        text = send.call_args.kwargs["json"]["text"]
+        self.assertIn(PORTAL + "/#invite=", text)
+        self.assertNotIn(RAILWAY, text)
+
+    def test_existing_railway_tv_can_pair_on_framelee(self):
+        challenge = self.c.post("/manage/pair/start").json()
+        code = challenge["code"]
+        self.assertEqual(challenge["page"], PORTAL + "/")
+        with patch("pilot.pairing.qrcode.make", wraps=qrcode.make) as make:
+            self.c.get("/manage/pair/qr/" + code).raise_for_status()
+            self.assertEqual(make.call_args.args[0], PORTAL + "/#pair=" + code)
+        self.c.post(PORTAL + "/pair/approve", headers=self.f.admin,
+                    json=dict(code=code, name="Hall")).raise_for_status()
+        token = self.c.post("/manage/pair/poll", headers=bearer(challenge["secret"])).json()["token"]
+        for host in (OLD, SITE):
+            self.c.get(host + "/manage/feed", headers=bearer(token)).raise_for_status()
+            self.c.get(host + "/feed", headers=self.f.tv).raise_for_status()
+
+    def test_new_downloads_and_previous_rokus(self):
+        with ZipFile(io.BytesIO(self.c.get("/manage/tv.zip").content)) as package:
+            self.assertEqual(json.loads(package.read("config.json")),
+                             dict(url=PORTAL, pairing=True, token="", number=""))
+            scene = package.read("components/GalleryScene.brs").decode()
+            self.assertIn(OLD + "/manage", scene)
+            self.assertIn(PORTAL, scene)
+        for path in ("/roku", "/roku?classic=true"):
+            data = self.c.get(path, auth=("family", self.f.password))
+            with ZipFile(io.BytesIO(data.content)) as package:
+                self.assertEqual(json.loads(package.read("config.json")),
+                                 dict(url=SITE, token=self.f.token, number=self.f.number))
+        owner = self.c.post("/manage/homes", headers=self.f.admin,
+                            json=dict(name="Oak", number=self.f.other)).json()["code"]
+        data = self.c.post("/manage/roku", headers=bearer(owner))
+        with ZipFile(io.BytesIO(data.content)) as package:
+            self.assertEqual(json.loads(package.read("config.json"))["url"], PORTAL)

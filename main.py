@@ -8,10 +8,9 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from fastapi import FastAPI, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from gallery import create_app
-from pilot import slides
+from pilot import links, slides
 
 
 def build():
@@ -53,13 +52,14 @@ def build():
     app = create_app(root, dict(number=number, token=token, family=family,
                                 public_key=os.environ["TELNYX_PUBLIC_KEY"].strip()))
     auth = HTTPBasic()
+    origin = links.public_origin(os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(), integrated=True)
 
     @app.get("/")
     def home(request: Request, response: Response):
         # Keep the 2.5 JSON probe for clients that don't explicitly request HTML.
         response.headers["Vary"] = "Accept"
         if hasattr(app.state, "portal") and "text/html" in request.headers.get("accept", "").lower():
-            return FileResponse(Path(__file__).parent / "pilot" / "home.html", headers={
+            return links.page(Path(__file__).parent / "pilot" / "home.html", origin, "/manage", headers={
                 "Vary": "Accept",
                 "Referrer-Policy": "no-referrer",
                 "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -70,11 +70,11 @@ def build():
     def roku(login: HTTPBasicCredentials = Depends(auth), classic: bool = False):
         if not secrets.compare_digest(login.password.encode(), password) or login.username != "family":
             raise HTTPException(401, headers={"WWW-Authenticate": "Basic"})
-        domain = os.getenv("RAILWAY_PUBLIC_DOMAIN","").strip()
-        if not re.fullmatch(r"[A-Za-z0-9.-]+", domain):
+        if not origin:
             raise HTTPException(503, "Generate a public domain in Railway and redeploy.")
+        config = dict(url=origin, token=token, number=number)
         if not classic:
-            body = slides.package(dict(url="https://"+domain, token=token, number=number), original=True)
+            body = slides.package(config, original=True)
             return Response(body, media_type="application/zip", headers={
                 "Cache-Control":"private, no-store",
                 "Content-Disposition":f'attachment; filename="FamilyFrame-{slides.VERSION}.zip"'})
@@ -82,7 +82,7 @@ def build():
         with ZipFile("channel.zip") as src, ZipFile(archive, "w", ZIP_DEFLATED) as out:
             for name in src.namelist():
                 out.writestr(name, src.read(name))
-            out.writestr("config.json",json.dumps(dict(url="https://"+domain, token=token, number=number)))
+            out.writestr("config.json", json.dumps(config))
         return Response(archive.getvalue(), media_type="application/zip", headers={
             "Cache-Control":"private, no-store",
             "Content-Disposition":'attachment; filename="FamilyFrame-Live.zip"'})

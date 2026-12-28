@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Framelee 3.0 · Dashboard</title>
+<link rel="canonical" href="{{portal}}/">
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
 <link rel="stylesheet" href="./brand/base.css">
@@ -11,7 +12,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="/"><img src="./brand/wordmark-on-dark.svg" alt="Framelee" width="708" height="140"></a>
+  <a class="brand" href="{{site}}/"><img src="./brand/wordmark-on-dark.svg" alt="Framelee" width="708" height="140"></a>
   <nav id="switcher" aria-label="Dashboard" hidden><button id="mine">My family</button><button id="organize">Administrator</button></nav>
   <button id="exit" class="plain" hidden>Sign out <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5m5-13 5 5-5 5m-5-5h10"/></svg></button>
 </header>
@@ -174,7 +175,7 @@
 <p id="pairStatus" role="status"></p></section>
 <div id="tv" class="panel pad"><h2>Connected TVs</h2>
 <div id="devices"></div><p id="issued"></p><button class="plain" id="revoke">Disconnect older package</button>
-<a href="./tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
+<a href="{{portal}}/tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
 <p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code.</p></div>
 <section id="stylePanel" class="panel pad" hidden><small>Paired TVs</small><h2>Slideshow settings</h2>
 <form id="preferences"><div id="selects"></div><button>Apply to paired TVs</button></form>

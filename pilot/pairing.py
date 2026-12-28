@@ -49,11 +49,11 @@ def disconnect(db, home):
     db.execute("DELETE FROM devices WHERE home=?", (home,))
 
 
-def mount(app, registry, household, domain, prefix, reserved, digest, slides):
+def mount(app, registry, household, portal_url, reserved, digest, slides):
     def base():
-        if not domain:
+        if not portal_url:
             raise HTTPException(503, "Missing public domain")
-        return "https://" + domain + prefix
+        return portal_url
 
     @app.get("/tv.zip")
     def download():

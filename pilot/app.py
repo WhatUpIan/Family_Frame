@@ -21,10 +21,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides, pairing, accounts, inventory, invites, business
+    from . import slides, pairing, accounts, inventory, invites, business, links
 else:
     from media import Gallery, LOG
-    import slides, pairing, accounts, inventory, invites, business
+    import slides, pairing, accounts, inventory, invites, business, links
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -70,9 +70,12 @@ def build(original=None, storage=None, password=None):
         key = Ed25519PublicKey.from_public_bytes(base64.b64decode(os.environ["PILOT_PUBLIC_KEY"].strip(), validate=True))
         prefix = ""
     reserved = original.config["number"] if original else None
-    domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
-    if domain and not re.fullmatch(r"[a-zA-Z0-9.-]+", domain):
+    # The Telnyx webhook stays on its existing Railway address.
+    webhook_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+    origin = links.public_origin(webhook_domain, integrated=original is not None)
+    if webhook_domain and not origin:
         raise RuntimeError("Invalid Railway domain")
+    base = origin + prefix if origin else ""
 
     @contextmanager
     def registry():
@@ -154,7 +157,7 @@ def build(original=None, storage=None, password=None):
 
     @app.get("/")
     def index():
-        return FileResponse(HERE / "index.html")
+        return links.page(HERE / "index.html", origin, prefix)
 
     @app.get("/ui.js")
     def script():
@@ -216,7 +219,7 @@ def build(original=None, storage=None, password=None):
 
     household = Depends(family_id)
     business.mount(app, household, gallery_for)
-    pairing.mount(app, registry, household, domain, prefix, reserved, digest, slides)
+    pairing.mount(app, registry, household, base, reserved, digest, slides)
     owner = require("owner")
     operator = require("admin")
     reader = require("owner", "tv")
@@ -255,7 +258,7 @@ def build(original=None, storage=None, password=None):
 
     @app.post("/inventory/check")
     def check_inventory(_=operator):
-        candidates = inventory.discover(domain)
+        candidates = inventory.discover(webhook_domain)
         with registry() as db:
             return {"eligible":len(candidates),"available":len(inventory.available(db,reserved,candidates))}
 
@@ -278,13 +281,11 @@ def build(original=None, storage=None, password=None):
             db.execute("DELETE FROM spare_numbers WHERE number=?",(number,))
         return {"ok":True}
 
-    base = "https://"+domain+prefix if domain else ""
-
     def verified_numbers(body):
         if body and body.method=="telnyx":
             if not invites.enabled() or not body.consent:
                 raise HTTPException(409,"Enable Telnyx invitations and confirm consent first.")
-            return inventory.discover(domain)
+            return inventory.discover(webhook_domain)
         return None
 
     @app.post("/homes/{home}/invite")
@@ -309,7 +310,7 @@ def build(original=None, storage=None, password=None):
         if contact.source == "telnyx":
             if not inventory.configured():
                 raise HTTPException(409,"Connect Telnyx or add spare numbers first.")
-            candidates = verified if verified is not None else inventory.discover(domain)
+            candidates = verified if verified is not None else inventory.discover(webhook_domain)
         if contact.source == "manual" and (not contact.number or contact.number == reserved):
             raise HTTPException(409,"Enter a dedicated, unassigned number.")
         home, token = secrets.token_hex(16), secrets.token_urlsafe(32)
@@ -480,12 +481,12 @@ def build(original=None, storage=None, password=None):
     def package(home=owner):
         if home == "original":
             raise HTTPException(403)
-        if not domain:
+        if not base:
             raise HTTPException(409, "Generate a pilot Railway domain first")
         token = secrets.token_urlsafe(36)
         with registry() as db:
             number = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
-            body = slides.package(dict(number=number, url="https://" + domain + prefix, token=token))
+            body = slides.package(dict(number=number, url=base, token=token))
             db.execute("UPDATE homes SET tv=? WHERE id=?", (digest(token), home))
         return Response(body, media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="FamilyFrame-Pilot.zip"'})

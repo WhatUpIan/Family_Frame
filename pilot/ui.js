@@ -64,7 +64,7 @@ function invite(data) {
   $('messages').removeAttribute('href');
   $('inviteTitle').textContent=data.number?'Frame photo number · '+data.number:'New family invitation';
   $('instructions').textContent='Share the invitation privately. It stops working once they create an email login.';
-  inviteText=data.message || 'Join Framelee at '+location.origin+location.pathname+' and enter this private invitation in the family password field: '+data.code;
+  inviteText=data.message || 'Join Framelee at '+document.querySelector('link[rel="canonical"]').href+' and enter this private invitation in the family password field: '+data.code;
   if(data.message){
     const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
     $('messages').href='sms:'+data.cell+(ios?'&':'?')+'body='+encodeURIComponent(data.message);
