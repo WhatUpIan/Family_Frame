@@ -21,15 +21,16 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from .media import Gallery, LOG
+    from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 else:
-    from media import Gallery, LOG
+    from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
 PHONE = r"^\+1[2-9][0-9]{9}$"
+EXISTING_PHONE = r"^\+[1-9][0-9]{7,14}$"
 
 
 def digest(value):
@@ -46,11 +47,12 @@ class AddSender(Contact):
 
 
 class RenameSender(Contact):
+    number: str = Field(pattern=EXISTING_PHONE)
     previous: str = Field(min_length=1, max_length=256)
 
 
 class RemoveSender(BaseModel):
-    number: str = Field(pattern=PHONE)
+    number: str = Field(pattern=EXISTING_PHONE)
     name: str = Field(min_length=1, max_length=256)
     previous: str | None = Field(default=None, min_length=1, max_length=256)
 
@@ -104,7 +106,15 @@ def build(original=None, storage=None, password=None):
             db.execute("PRAGMA foreign_keys=ON")
             yield db
 
-    with registry(initialize=True) as db:
+    new_registry = not registry_path.exists()
+    with registry(initialize=new_registry) as db:
+        if not new_registry:
+            required = {"homes","senders"}
+            if original:
+                # Integrated 2.5 and 3.0 registries must retain owner and
+                # pairing data, including removals from the original FAMILY.
+                required.update({"accounts","sessions","devices","overrides","original_owner"})
+            require_tables(db, required)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS homes(
             id TEXT PRIMARY KEY, name TEXT NOT NULL, number TEXT UNIQUE NOT NULL,
@@ -124,11 +134,12 @@ def build(original=None, storage=None, password=None):
                     family[number] = name
                 else:
                     family.pop(number, None)
+            original.approvals_loaded = True
         galleries = {}
         for (home,) in db.execute("SELECT id FROM homes"):
             if not (root / home / "photos.sqlite").is_file():
                 raise RuntimeError("Missing registered gallery. Check the storage volume.")
-            galleries[home] = Gallery(root / home)
+            galleries[home] = Gallery(root / home, existing=True)
 
     publishing = threading.Lock()
     enrollments = threading.Lock()
@@ -168,9 +179,11 @@ def build(original=None, storage=None, password=None):
                     LOG.error("Check storage after incomplete household setup.")
             raise HTTPException(503,"Could not prepare the gallery. Check storage before trying again.") from None
 
-    def stats(home):
+    def stats(home, request=None):
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
+            if request is not None:
+                check_view(db, request)
             table = business.library(db)
             count, size = db.execute(f"SELECT count(*),coalesce(sum(length(jpeg)),0) FROM {table}").fetchone()
             if table == "business_photos":
@@ -317,7 +330,7 @@ def build(original=None, storage=None, password=None):
     operations.mount(app, operator, registry, gallery_for, root, original)
 
     @app.get("/account")
-    def account(mine: bool=False, user=Depends(identity)):
+    def account(request: Request, mine: bool=False, user=Depends(identity)):
         role, home = user
         with registry() as db:
             if role == "admin" and mine and original:
@@ -331,16 +344,23 @@ def build(original=None, storage=None, password=None):
                     homes.insert(0, dict(id="original", name="My family", number=reserved,
                                          issued=True, approved=len(original.config["family"])))
                 for entry in homes:
+                    # Registry facts remain available even if one gallery goes
+                    # offline. Leave owner reads strict and omit invite details.
+                    entry["paired"] = len(pairing.devices(db, entry["id"]))
+                    try:
+                        entry.update(stats(entry["id"]))
+                    except (sqlite3.Error, OSError, KeyError):
+                        entry.update(status="unavailable", mode=None, photos=None,
+                                     size=None, queued=None, pending=None)
+                        continue
                     if entry["id"] != "original":
                         entry["invitation"] = invites.status(db, entry["id"])
-                    entry.update(stats(entry["id"]))
-                    entry["paired"] = len(pairing.devices(db, entry["id"]))
                 return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original),
                         "spares":inventory.available(db,reserved),"telnyx":inventory.configured(),
                         "sms":invites.enabled() and inventory.configured()}
             if role != "owner":
                 raise HTTPException(403)
-            extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home))
+            extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home, request))
             if home == "original":
                 return dict(role=role,name="My family",number=reserved,protected=True,
                             senders=[dict(number=n,name=v) for n,v in sorted(family.items())], **extra)
@@ -506,10 +526,7 @@ def build(original=None, storage=None, password=None):
     def remove(contact: RemoveSender, request: Request, home=household):
         return change_sender(request, home, contact.number, None, previous=contact.previous)
 
-    def check_view(db,request):
-        expected = request.headers.get("X-Frame-Mode")
-        if expected and expected != ("business" if business.enabled(db) else "personal"):
-            raise HTTPException(409, "Gallery mode changed. Refresh to continue.")
+    check_view = business.check_view
 
     def collection(home,request):
         with closing(gallery_for(home).connect()) as db:
@@ -519,11 +536,12 @@ def build(original=None, storage=None, password=None):
             return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
 
     @app.get("/changes")
-    def changes(home=household):
+    def changes(request: Request, home=household):
         # Poll metadata only. Reading a JPEG, saving a draft or receiving a TV
         # check-in should never interrupt the current selection or an open edit.
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
+            check_view(db, request)
             table = business.library(db)
             state = hashlib.sha256(table.encode())
             for row in db.execute(f"SELECT id,sender,caption FROM {table} ORDER BY rowid"):

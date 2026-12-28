@@ -55,6 +55,10 @@ class PublicSite(unittest.TestCase):
             self.assertNotIn(self.f.password,result.text)
             self.assertNotIn(self.f.token,result.text)
             self.assertNotIn("untrusted.example",result.text)
+            if url=="/devices":
+                self.assertNotIn("In development",result.text)
+                self.assertNotIn(".apk",result.text)
+                self.assertIn("Roku player required",result.text)
             parser=Markup()
             parser.feed(result.text)
             self.assertEqual(parser.headings,1,url)

@@ -70,6 +70,8 @@ form button { width: 100% }
 #dashboardHelp { justify-content: center; gap: .4rem 1.3rem; flex-wrap: wrap; margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem }
 #dashboardHelp a { padding: .65rem .15rem; font-size: .9rem; color: var(--fr-link) }
 #phoneShortcut { padding-inline: .1rem }
+#frameChanged { max-width: 36rem; margin: 5vh auto }
+#continueFrame { margin-top: 1.25rem }
 #closeInstall { float: right; margin: -.65rem -.5rem 0 .3rem }
 #installHeading { clear: both }
 #phoneQR { display: grid; grid-template-columns: minmax(0,10.25rem) minmax(0,1fr); align-items: center; gap: 1rem; margin-block: 1rem }

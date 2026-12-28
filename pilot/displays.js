@@ -47,10 +47,7 @@ function frameDisplays(){
       const fresh=await api('/displays');
       if(job!==request || turn!==serial || !household || admin)return;
       if(fresh.business!==(household.mode==='business')){
-        reset();
-        clearPhotos();
-        if(!refreshing)await refresh();
-        else if(report)throw new Error('Your frame changed. Refresh before continuing.');
+        holdPortal();
         return;
       }
       data=fresh;

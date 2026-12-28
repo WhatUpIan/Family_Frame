@@ -126,6 +126,14 @@ def enabled(db):
     return db.execute("SELECT mode FROM display_settings").fetchone() == ("business",)
 
 
+def check_view(db, request):
+    expected = request.headers.get("X-Frame-Mode")
+    actual = "business" if enabled(db) else "personal"
+    if expected and expected != actual:
+        raise HTTPException(409, "Gallery mode changed. Refresh to continue.")
+    return actual
+
+
 def library(db):
     return "business_photos" if enabled(db) else "photos"
 
@@ -469,9 +477,16 @@ def mount(app, household, gallery_for, frame_number=None):
                 raise HTTPException(507, "Storage is low. Contact your administrator.")
             yield db
 
+    @app.get("/mode")
+    def current_mode(request: Request, home=household):
+        with closing(gallery_for(home).connect()) as db:
+            return {"mode": check_view(db, request)}
+
     @app.put("/mode")
-    def switch(body: Switch, home=household):
+    def switch(body: Switch, request: Request, home=household):
         with closing(gallery_for(home).connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            check_view(db, request)
             set_mode(db, body.mode)
         return {"mode": body.mode}
 

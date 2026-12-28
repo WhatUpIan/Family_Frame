@@ -36,10 +36,18 @@ def readonly(path):
     return db
 
 
-def tables(db):
+def required(db,file):
+    names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    core = ({"homes","accounts","sessions","devices","senders","overrides","original_owner"}
+            if file==REGISTRY else {"photos","inbox"})
+    require(core.issubset(names), "An existing database lacks required tables.")
+    return names
+
+
+def tables(db,file):
     require(db.execute("PRAGMA integrity_check(1)").fetchall()==[("ok",)], "Database integrity check failed.")
     require(db.execute("PRAGMA foreign_key_check").fetchone() is None, "Database reference check failed.")
-    names = {t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    names = required(db,file)
     require(all(re.fullmatch(r"[A-Za-z0-9_]+",t) for t in names), "Unexpected table name.")
     return names
 
@@ -54,7 +62,10 @@ def create(root, label):
     saved = location(root,label)
     require(label not in ("before-portal","before-2.5") and not os.path.lexists(saved),
             "Choose a new snapshot name.")
-    _inventory(root)
+    for file in _inventory(root):
+        if file.endswith(".sqlite"):
+            with closing(readonly(root/file)) as db:
+                required(db,file)
     token = _token(root/"tv-token").strip().decode("ascii")
     try:
         snapshot(root,token,label.removeprefix("before-"))
@@ -86,7 +97,7 @@ def compare(root, label):
     added = total = 0
     for file in sorted(sources - {"tv-token"}):
         with closing(readonly(saved/file)) as old, closing(readonly(root/file)) as live:
-            baseline, current = tables(old), tables(live)
+            baseline, current = tables(old,file), tables(live,file)
             if file==REGISTRY:
                 registered = {row[0] for row in old.execute("SELECT id FROM homes")}
                 folders = {match[1] for name in sources if (match := GALLERY.fullmatch(name))}

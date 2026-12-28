@@ -45,6 +45,11 @@ def build():
     if path.exists() and not (root / "family.sqlite").exists():
         raise RuntimeError("Original gallery missing. Check the volume before starting.")
     if not path.exists():
+        # An old volume can lose both live files at once. Do not give its
+        # existing households a different original gallery or TV credential.
+        if any(item.name == "households-v2" or (item.name.startswith("before-") and item.is_dir())
+               for item in root.iterdir()):
+            raise RuntimeError("Original gallery and TV credential missing. Check the volume before starting.")
         with path.open("x") as f:
             f.write(secrets.token_urlsafe(36))
         path.chmod(0o600)

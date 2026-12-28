@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 if __package__:
@@ -174,14 +174,14 @@ def mount(app, household, registry, gallery_for, slides):
             raise HTTPException(409, "Your frame changed. Refresh before editing TV settings.")
 
     @app.get("/displays")
-    def status(home=household):
+    def status(request: Request, home=household):
         with registry() as users:
             rows = linked(users,home)
             parent = pairing.style(users,home)
         with closing(gallery_for(home).connect()) as db:
             db.execute("BEGIN")
             all_paused = paused(db)
-            public = business.enabled(db)
+            public = business.check_view(db,request)=="business"
             for device in rows:
                 screen = device["id"]
                 profile = details(db, screen)

@@ -1,5 +1,7 @@
 """Sender edits cannot silently revive a number removed in a different browser."""
 import unittest
+import os
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
@@ -52,6 +54,16 @@ class Senders(unittest.TestCase):
         self.c.put("senders", headers=self.own, json=self.contact).raise_for_status()
         self.c.post("senders/remove", headers=self.own, json=self.contact).raise_for_status()
         self.assertEqual(self.names(self.own), [])
+
+    def test_existing_international_family_number_can_still_be_managed(self):
+        phone = "+447700900123"
+        with patch.dict(os.environ,FAMILY=phone+"=Chris",TELNYX_NUMBER="+447700900222"), \
+                TestClient(self.f.build(),base_url="https://example.org/manage/") as original:
+            data = {"name":"Chris S","previous":"Chris","number":phone}
+            original.patch("senders",headers=self.f.admin,json=data).raise_for_status()
+            original.post("senders/remove",headers=self.f.admin,json=dict(data,previous="Chris S")).raise_for_status()
+            self.assertEqual(original.get("account?mine=true",headers=self.f.admin).json()["senders"],[])
+            self.assertEqual(original.put("senders",headers=self.own,json=data).status_code,422)
 
     def test_mode_and_access_guards(self):
         data = dict(self.contact, previous="Chris")

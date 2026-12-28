@@ -168,3 +168,36 @@ class InPlace(unittest.TestCase):
             self.assertEqual(c.get("/manage/health").status_code,404)
             self.assertEqual(c.get("/feed",headers=self.tv).status_code,200)
             self.assertEqual(self.rows(self.root),self.before)
+
+    def test_existing_blank_gallery_is_never_initialized_over_a_registered_home(self):
+        with TestClient(self.build()) as c:
+            c.post("/manage/homes",headers=self.admin,json={"number":self.other,"name":"Other"}).raise_for_status()
+            home = c.get("/manage/account",headers=self.admin).json()["homes"][1]["id"]
+        gallery = self.root/"households-v2"/home/"photos.sqlite"
+        gallery.rename(gallery.with_suffix(".offline"))
+        with closing(sqlite3.connect(gallery)) as db, db:
+            db.execute("CREATE TABLE unrelated(id INTEGER)")
+        before = gallery.read_bytes()
+        with TestClient(self.build()) as c:
+            self.assertEqual(c.get("/manage/health").status_code,404)
+            self.assertEqual(c.get("/feed",headers=self.tv).status_code,200)
+            self.assertEqual(gallery.read_bytes(),before)
+
+    def test_existing_empty_registry_cannot_claim_success_as_a_new_install(self):
+        self.build()
+        registry = self.root/"households-v2"/"pilot.sqlite"
+        registry.rename(registry.with_suffix(".offline"))
+        registry.touch()
+        with TestClient(self.build()) as c:
+            self.assertEqual(c.get("/manage/health").status_code,404)
+            self.assertEqual(c.get("/feed",headers=self.tv).status_code,200)
+            self.assertEqual(registry.read_bytes(),b"")
+
+    def test_empty_original_file_never_becomes_a_fresh_gallery(self):
+        gallery = self.root/"family.sqlite"
+        gallery.rename(gallery.with_suffix(".offline"))
+        gallery.touch()
+        with self.assertRaises(RuntimeError):
+            self.build()
+        self.assertEqual(gallery.read_bytes(),b"")
+        self.assertEqual((self.root/"tv-token").read_text(),self.token)

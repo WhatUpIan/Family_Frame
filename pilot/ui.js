@@ -47,10 +47,11 @@ async function api(path, method='GET', data, binary=false) {
   const result = await fetch("."+path, {method,headers,body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
-    if(profile.context && (result.status===412 || result.status===401 ||
-       (result.status===409 && detail==='Gallery mode changed. Refresh to continue.'))){
-      closePortal();
-    }
+    if(profile.context && result.status===401)closePortal();
+    const changed=result.status===409 && headers['X-Frame-Mode']===frameMode &&
+      (detail==='Gallery mode changed. Refresh to continue.' ||
+       (frameMode==='business' && detail==='This frame is in Personal mode. Refresh to see the current gallery.'));
+    if(profile.context && (result.status===412 || changed))holdPortal();
     const problem=new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
       result.status===422 ? 'Check your entries and try again.' : typeof detail==='string' ? detail : 'Request failed. Try again.');
     problem.status=result.status;
@@ -287,7 +288,7 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   if(a.role==='admin' && a.original) {
     operator=true;
-    if(scanned && !frameKey){
+    if(scanned && !frameKey && a.homes.some(h=>h.id==='original' && h.status!=='unavailable')){
       mine=true;
       a=await api('/account?mine=true');
     }
@@ -345,12 +346,20 @@ async function renderPortal(run,keep){
   $('connect').hidden=$('stylePanel').hidden=admin;
   $('pairHeading').textContent=admin?'':'Connect a TV to '+a.name;
   const summary=admin?a.homes:[a];
+  const unavailable=admin?summary.filter(h=>h.status==='unavailable'):[];
+  const complete=!unavailable.length;
+  if(admin)$('mine').disabled=unavailable.some(h=>h.id==='original');
   const total=k=>summary.reduce((v,h)=>v+(h[k]||0),0);
   $('adminStats').hidden=!admin;
   if(admin) $('adminStats').append($('metrics'));
   else $('frameSettings').before($('metrics'));
   $('metrics').replaceChildren();
-  for(const [amount,label] of [[total('photos'),'Photos'],[(total('size')/1048576).toFixed(1)+' MB','Gallery size'],[admin?total('paired'):a.devices.length,'Paired TVs'],[total('queued')+total('pending'),'Pending items']]){
+  for(const [amount,label] of [
+    [complete?total('photos'):'Unknown','Photos'],
+    [complete?(total('size')/1048576).toFixed(1)+' MB':'Unknown','Gallery size'],
+    [admin?total('paired'):a.devices.length,'Paired TVs'],
+    [complete?total('queued')+total('pending'):'Unknown','Pending items']
+  ]){
     const box=node('div');
     box.append(node('strong',amount),node('span',label));
     $('metrics').append(box);
@@ -362,7 +371,9 @@ async function renderPortal(run,keep){
   $('phoneShortcut').hidden=installed;
   $('title').textContent=admin?'Frame overview':a.name;
   const businessCount=admin?a.homes.filter(h=>h.mode==='business').length:0;
-  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled · '+(a.homes.length-businessCount)+' Personal · '+businessCount+' Business':
+  const personalCount=admin?a.homes.filter(h=>h.mode==='personal').length:0;
+  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled · '+personalCount+' Personal · '+businessCount+' Business'+
+    (complete?'':' · '+unavailable.length+' unavailable'):
     (business?'Business':'Personal')+' · Text photos to '+a.number;
   $('listtitle').textContent=admin?'Families & businesses':'Approved senders';
   $('action').textContent=admin?'Enroll a frame':'Add a sender';
@@ -373,7 +384,9 @@ async function renderPortal(run,keep){
   $('add').hidden=admin && a.homes.length>=a.limit;
   $('full').hidden=!$('add').hidden;
   $('note').hidden=$('add').hidden;
-  if(admin) $('ready').textContent=a.homes.filter(h=>(h.approved || h.mode==='business') && (h.issued||h.paired)).length+' of '+a.homes.length+' frames can receive photos and have TV access.';
+  if(admin) $('ready').textContent=complete?
+    a.homes.filter(h=>(h.approved || h.mode==='business') && (h.issued||h.paired)).length+' of '+a.homes.length+' frames can receive photos and have TV access.':
+    'Readiness is unknown for '+countLabel(unavailable.length,'frame')+'. Check Service health before testing.';
   $('tv').hidden=admin;
   if(admin) clearPhotos();
   if(admin){ changeSource(); deliveryMode(); }
@@ -381,6 +394,12 @@ async function renderPortal(run,keep){
   for(const entry of admin?a.homes:business?[]:a.senders){
     const row=node('div',null,'row'), info=node('div');
     info.append(node('b',entry.name),node('span',entry.number));
+    if(admin && entry.status==='unavailable'){
+      info.append(node('small','Gallery unavailable'),node('span','Check Service health, then choose Refresh status.'));
+      row.append(info);
+      $('list').append(row);
+      continue;
+    }
     if(admin) info.append(node('span',[entry.mode==='business'?'Business · '+entry.pending+' to review':'Personal · '+countLabel(entry.approved,'sender'),countLabel(entry.paired,'paired TV'),countLabel(entry.photos,'photo')].join(' · ')),
       node('span',(entry.size/1048576).toFixed(1)+' MB · '+entry.queued+' pending'+(entry.issued?' · Legacy access':'' )));
     if(entry.invitation){
@@ -431,13 +450,19 @@ function canUpdate(){
     !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea,select,[contenteditable]');
 }
 async function checkUpdates(){
-  if(checking || !canUpdate())return;
-  if(section==='televisions')return displays.check();
-  if(section!=='gallery' || !galleryMark)return;
+  if(checking || document.hidden || $('portal').hidden || refreshing || leaving)return;
+  if(admin || !frameMode)return checkSession();
   checking=true;
   const run=refreshRun;
   try{
+    // When a draft or editor is open, only check that the gallery is still the same.
+    if(canUpdate() && section==='televisions')return await displays.check();
+    if(section!=='gallery' || !galleryMark || !canUpdate()){
+      await api('/mode');
+      return;
+    }
     const mark=await api('/changes');
+    if(run===refreshRun && mark.business!==(frameMode==='business'))return holdPortal();
     if(run===refreshRun && mark.revision!==galleryMark && section==='gallery' && canUpdate())
       await refresh(pictures[selected]?.pic.id);
   }catch(e){
@@ -450,20 +475,23 @@ document.addEventListener('visibilitychange',checkUpdates);
 // Owner sessions are shared by tabs on this origin. Check even when a
 // dialog, a draft, or an administrator panel suspends the gallery refresh.
 let sessionChannel, verifying=false, recheck=false, leaving=false;
-function closePortal(){
+function closePortal(hold=false){
   if(leaving)return;
   leaving=true;
   $('portal').hidden=$('exit').hidden=$('openFailed').hidden=true;
+  $('switcher').hidden=true;
   clearFrame();
-  location.replace(location.pathname);
+  history.replaceState(null,'',location.pathname+(hold?'#frame-changed':''));
+  location.reload();
 }
+function holdPortal(){closePortal(true);}
 async function checkSession(){
   if(!profile.context || leaving)return;
   if(verifying){recheck=true;return;}
   verifying=true;
   try{
     const latest=await api('/profile');
-    if(latest.context!==profile.context || latest.email!==profile.email)closePortal();
+    if(latest.context!==profile.context || latest.email!==profile.email)holdPortal();
   }catch{
     // The API handles ended sessions. Leave unsaved work alone when offline.
   }finally{
@@ -762,6 +790,14 @@ if(activation){
   $('enter').textContent='Activate my account →';
   $('forgot').hidden=$('mode').hidden=true;
   $('usedInvitation').hidden=false;
+}else if(location.hash==='#frame-changed'){
+  $('login').hidden=true;
+  $('exit').hidden=$('frameChanged').hidden=false;
+  $('changeHeading').focus();
+  $('continueFrame').onclick=()=>{
+    history.replaceState(null,'',location.pathname);
+    location.reload();
+  };
 }else openPortal().catch(()=>{$('login').hidden=false});
 $('reserve').onsubmit=action(async()=>{
   let n=$('spare').value.replace(/[ ().-]/g,'');

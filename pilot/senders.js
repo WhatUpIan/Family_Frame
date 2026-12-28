@@ -9,7 +9,8 @@ function frameSenders(){
   const dialog=$('senderEditor');
   const name=$('senderName');
   const contacts=new Map();
-  let active=null, number='', saving=false;
+  let active=null, number='', personal=false, saving=false;
+  const phone=/^\+[1-9]\d{7,14}$/;
 
   function empty(){
     active=null;
@@ -24,7 +25,8 @@ function frameSenders(){
     empty();
     contacts.clear();
     $('senderStatus').textContent='';
-    number=frame?.mode==='personal' && /^\+1[2-9]\d{9}$/.test(frame.number)?frame.number:'';
+    personal=frame?.mode==='personal';
+    number=personal && phone.test(frame.number)?frame.number:'';
     $('savePhotoContact').hidden=!number;
   }
   function buttons(){
@@ -32,7 +34,7 @@ function frameSenders(){
     $('stopSender').disabled=$('closeSender').disabled=name.disabled=saving;
   }
   function open(entry){
-    if(!number || saving || dialog.open || section!=='people')return;
+    if(!personal || saving || dialog.open || section!=='people')return;
     active=entry;
     $('senderHeading').textContent=name.value=entry.name;
     $('senderNumber').textContent=entry.number;
@@ -40,7 +42,9 @@ function frameSenders(){
     const instructions='You can send photos to our Framelee! Text a picture to '+number+
       ' from this phone. Add a short caption if you like. Your photo will appear on our family’s TVs.';
     $('senderInstructions').textContent=instructions;
-    $('senderDraft').href=messagesDraft(entry.number,instructions);
+    const draft=$('senderDraft');
+    draft.closest('section').hidden=!number || !phone.test(entry.number);
+    if(!draft.closest('section').hidden)draft.href=messagesDraft(entry.number,instructions);
     buttons();
     dialog.showModal();
   }
@@ -102,7 +106,7 @@ function frameSenders(){
     dialog.close();
     try{
       await refresh();
-      if(!number)return;
+      if(!personal)return;
       $('senderStatus').textContent=remove?'Sender removed. Your photos are unchanged.':'Display name updated for future photos.';
       (contacts.get(entry.number) || $('reloadHomes')).focus();
     }catch(e){error(e);}

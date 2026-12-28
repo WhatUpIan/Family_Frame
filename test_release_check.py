@@ -110,6 +110,15 @@ class ReleaseCheck(unittest.TestCase):
         with self.assertRaises(check.Mismatch):
             check.compare(self.root,self.label)
 
+    def test_new_snapshot_rejects_an_empty_database_in_a_registered_location(self):
+        gallery = next((self.root/"households-v2").glob("*/photos.sqlite"))
+        gallery.rename(gallery.with_suffix(".offline"))
+        with closing(sqlite3.connect(gallery)) as db,db:
+            db.execute("CREATE TABLE unrelated(id INTEGER)")
+        with self.assertRaises(check.Mismatch):
+            check.create(self.root,self.label+"-missing")
+        self.assertFalse((self.root/(self.label+"-missing")/"complete").exists())
+
     def test_live_probe_checks_all_archived_jpegs_and_uses_original_token_without_check_in(self):
         from pilot import inventory
         with patch.object(inventory,"discover",return_value=[self.f.number,self.f.other]) as discover:

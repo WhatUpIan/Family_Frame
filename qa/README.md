@@ -31,7 +31,7 @@ python -B qa/web_smoke.py
 - Sign in as a household owner, upload a local JPEG, edit its caption, download it and update a sender.
 - Pair one simulated TV, open the mobile preview and check the TV feed.
 - Switch to Business, confirm the Personal library and previous TV slide are inaccessible, then review and approve a guest submission.
-- Switch back to Personal, verify the original slideshow returns and sign out.
+- Switch back to Personal, confirm a second Business tab waits for explicit reopening, verify the family slideshow returns and sign out.
 
 Success prints `PASS`. A failed check exits with a nonzero status. Run with Python assertions enabled.
 

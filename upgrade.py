@@ -80,13 +80,18 @@ def attach(app, root, password):
         from pilot.app import build
         root = root.resolve()
         original = app.state.gallery
+        directory = root / "households-v2"
+        # Even an original-only registry holds credentials and sender removals.
+        established = directory.exists() or (root / "before-2.5" / "complete").is_file()
+        if established and not (directory / "pilot.sqlite").is_file():
+            raise RuntimeError("Missing household registry")
         protect(root, original.config["token"])
         snapshot(root, original.config["token"], "2.5")
-        directory = root / "households-v2"
         directory.mkdir(mode=0o700, exist_ok=True)
         portal = build(original=original, storage=directory, password=password)
         app.mount("/manage", portal)
         app.state.portal = portal
         LOG.info("Family Frame portal ready. Original gallery retained.")
     except Exception as exc:
-        LOG.error("Portal disabled (%s). Original service continues.", type(exc).__name__)
+        app.state.portal_failed = True
+        LOG.error("Portal unavailable (%s). Original TV reads continue. Check storage.", type(exc).__name__)

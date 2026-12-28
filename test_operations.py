@@ -1,12 +1,15 @@
 """Administrative health information contains counts and never exposes gallery contents."""
 import io
 import json
+import sqlite3
 import time
 import unittest
 from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import patch
 from zipfile import ZipFile
+
+from fastapi.testclient import TestClient
 
 import test_business
 import upgrade
@@ -205,3 +208,51 @@ class Operations(unittest.TestCase):
             checked = self.frame.request("/manage/operations/check", "POST").json()["databases"]
             self.assertEqual([row["status"] for row in checked], ["passed", "passed", "busy"])
         self.assertEqual(self.status()["frames"][1]["status"], "ok")
+
+    def test_missing_gallery_after_start_keeps_administrator_support_and_other_frames_available(self):
+        f = self.frame
+        other = f.request("/manage/homes", "POST",
+                          json={"name": "Available", "number": "+12025550197"}).json()
+        before = f.request("/manage/account").json()["homes"]
+        original_feed = f.request("/feed", who=self.original.tv).json()
+        path = self.gallery.db
+        offline = path.with_suffix(".offline")
+        path.rename(offline)
+        try:
+            result = f.request("/manage/account")
+            self.assertIn("no-store", result.headers["cache-control"])
+            self.assertNotIn(str(path), result.text)
+            home, missing, healthy = result.json()["homes"]
+            self.assertEqual((home, healthy), (before[0], before[2]))
+            self.assertEqual(missing["id"], before[1]["id"])
+            self.assertEqual(missing["name"], "Cafe")
+            self.assertEqual(missing["status"], "unavailable")
+            self.assertEqual(missing["paired"], 1)  # Pairings come from the registry.
+            for key in ("mode", "photos", "size", "queued", "pending"):
+                self.assertIsNone(missing[key])
+            self.assertNotIn("invitation", missing)
+            self.assertEqual(self.status()["frames"][1]["status"], "unavailable")
+            f.request("/manage/inquiries?summary=true")
+            self.assertEqual(f.request("/manage/account", who=bearer(other["code"])).json()["name"], "Available")
+            self.assertEqual(f.request("/feed", who=self.original.tv).json(), original_feed)
+            # An owner must not fall back to the administrator or an empty gallery.
+            with closing(TestClient(f.app, raise_server_exceptions=False)) as client:
+                owner = client.get("/manage/account", headers=self.owner)
+                self.assertGreaterEqual(owner.status_code, 500)
+                self.assertNotIn(str(path), owner.text)
+                self.assertNotIn("Available", owner.text)
+            self.assertFalse(path.exists())
+        finally:
+            offline.rename(path)
+        self.assertEqual(f.request("/manage/account").json()["homes"], before)
+
+    def test_original_gallery_read_error_keeps_pilot_visible_and_does_not_expose_details(self):
+        for error in (sqlite3.DatabaseError("private database error"), OSError("private file error")):
+            with self.subTest(error=type(error)), patch.object(type(self.original.g), "connect", side_effect=error):
+                result = self.frame.request("/manage/account")
+                home, cafe = result.json()["homes"]
+                self.assertNotIn("private", result.text)
+                self.assertEqual(home["status"], "unavailable")
+                self.assertIsNone(home["mode"])
+                self.assertEqual(cafe["mode"], "business")
+                self.assertIn("invitation", cafe)

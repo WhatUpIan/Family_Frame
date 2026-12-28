@@ -193,7 +193,25 @@ def exercise(page, api, owner, key, gallery):
     guest, = slides()
     assert guest["sender"] == "Guest" and guest["caption"] == "Approved sample"
 
+    # Leave a second dashboard open on a Business screen. A mode change in
+    # the owner's tab must not silently show private family photos there.
+    other = page.context.new_page()
+    other.on("pageerror", lambda error: errors.append(str(error)))
+    other.goto(origin + "/manage/")
+    expect(other.locator("#photoCaption")).to_have_text("Approved sample")
+    other.wait_for_load_state("networkidle")
+    watched = []
+    other.on("request", lambda request: watched.append(request.url))
     switch_mode(page, "Personal")
+    other.bring_to_front()
+    other.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(other.locator("#frameChanged")).to_be_visible()
+    expect(other.locator("#portal")).to_be_hidden()
+    assert not any(family["id"] in url or url.endswith("/manage/feed") for url in watched)
+    assert "Family sample" not in other.content()
+    other.locator("#continueFrame").click()
+    expect(other.locator("#photoCaption")).to_have_text("Family sample")
+    other.close()
     assert slides() == [family], "The original Personal slideshow did not return"
     page.locator("#photosTab").click()
     expect(page.locator("#photoCaption")).to_have_text("Family sample")
@@ -219,7 +237,7 @@ if __name__ == "__main__":
         )
         try:
             with local_app() as fixture:
-                exercise(browser.new_page(service_workers="block"), *fixture)
+                exercise(browser.new_context(service_workers="block").new_page(), *fixture)
         finally:
             browser.close()
     print("PASS: public demo, Personal photos, senders, TV pairing and preview, Business review, sign out")

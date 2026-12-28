@@ -232,8 +232,10 @@ class Displays(unittest.TestCase):
         self.req("/manage/displays/"+target["id"],method="PUT",expect=409,json=dict(
             name="Stale",revision=target["revision"],context=before["context"]))
         stale={**self.admin,"X-Frame-Mode":"business"}
-        for path in ("/archive","/archive/"+key,"/removed"):
+        for path in ("/archive","/archive/"+key,"/removed","/changes","/account?mine=true","/displays","/mode"):
             self.req("/manage"+path,stale,expect=409)
+        self.req("/manage/mode",stale,"PUT",409,json={"mode":"business"})
+        self.assertEqual(self.req("/manage/mode").json()["mode"],"personal")
         self.req("/manage/image/"+key,stale,"DELETE",409)
         self.req("/manage/displays/preview?mode=business",expect=409)
         self.req("/manage/displays/preview/"+key+"?mode=business",expect=409)

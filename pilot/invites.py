@@ -8,6 +8,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 from typing import Literal
 
+STOP_COMMANDS = frozenset({"STOP", "CANCEL", "END", "QUIT", "UNSUBSCRIBE", "STOPALL", "REVOKE", "OPT OUT"})
+START_COMMANDS = frozenset({"START", "UNSTOP"})
+
 
 class Invitation(BaseModel):
     name: str = Field(min_length=1,max_length=32)
@@ -134,7 +137,7 @@ def event(db, kind, payload):
         if not db.execute("SELECT 1 FROM homes WHERE number=?",(target,)).fetchone():
             return
         command = (payload.get("text") or "").strip().upper()
-        if command in {"STOP","CANCEL","END","QUIT","UNSUBSCRIBE","STOPALL","REVOKE","OPT OUT"}:
+        if command in STOP_COMMANDS:
             db.execute("INSERT OR IGNORE INTO sms_stops VALUES(?)",(cell,))
-        elif command in {"START","UNSTOP"}:
+        elif command in START_COMMANDS:
             db.execute("DELETE FROM sms_stops WHERE cell=?",(cell,))

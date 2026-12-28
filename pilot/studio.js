@@ -25,7 +25,8 @@ function frameStudio(){
       'Return to Personal? TVs set to “Follow this frame” or “Personal only” will show family photos. “Business only” TVs go dark when they refresh. Take down guest cards and check that every display is private first. Staff sessions end and Business content stays saved.':
       'Switch to Business? Anyone can text this number. Only reviewed photos and your promotions will appear. Your family gallery and sender list stay saved. Wait for every TV to refresh before showing it in public.';
     if(!confirm(warning))return;
-    await api('/mode','PUT',{mode:active?'personal':'business'});
+    const change=await api('/mode','PUT',{mode:active?'personal':'business'});
+    frameMode=change.mode;
     await refresh();
     $('currentMode').scrollIntoView({block:'nearest'});
   });

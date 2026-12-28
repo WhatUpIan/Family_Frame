@@ -34,3 +34,9 @@ python release_check.py before-release-YYYYMMDD-HHMMSS --service
 - Confirm both hostnames serve the expected version. Check the redirect from www, the login page, public help, static assets and the public Roku package’s destination. Confirm an unsigned request cannot access a household. Have someone at a TV verify the actual image before public use.
 
 The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.
+
+## If a gallery is unavailable
+
+When an established gallery or registry is missing at startup, the service refuses to initialize a blank replacement. If the original gallery can still run while the portal cannot start, the original TV can keep reading its photos. The integrated health route reports HTTP 503. Affected signed messaging callbacks also return 503 to signal a temporary failure. Retry delivery depends on the provider. Check provider logs after recovery. Original inbound delivery requires successfully loaded sender overrides.
+
+If a gallery goes offline while the server is already running, the administrator overview marks that household unavailable and hides its management controls. Check the volume and Service health before retrying. Keep the missing database and related files intact and avoid issuing replacement access codes.

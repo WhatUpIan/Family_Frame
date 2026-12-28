@@ -73,11 +73,21 @@ def normalize(raw):
         return buf.getvalue()
 
 
-def setup_gallery(path):
+def require_tables(db, expected):
+    present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not expected.issubset(present):
+        raise RuntimeError("An existing database is missing required tables. Check the storage volume.")
+
+
+def setup_gallery(path, *, existing=False):
     # On the supported Python 3.12+ runtime use one transaction for all
     # additive schema work, instead of a disk sync per CREATE statement.
     options = {"autocommit":False} if hasattr(sqlite3,"LEGACY_TRANSACTION_CONTROL") else {}
-    with closing(sqlite3.connect(path, timeout=5, **options)) as db, db:
+    current = existing or path.exists()
+    uri = path.absolute().as_uri() + ("?mode=rw" if current else "?mode=rwc")
+    with closing(sqlite3.connect(uri, uri=True, timeout=5, **options)) as db, db:
+        if current:
+            require_tables(db, {"inbox","photos"})
         db.executescript("""
           CREATE TABLE IF NOT EXISTS inbox(
             message TEXT, part INTEGER, url TEXT, sender TEXT, caption TEXT,
@@ -92,9 +102,9 @@ def setup_gallery(path):
 
 
 class Gallery:
-    def __init__(self, directory):
+    def __init__(self, directory, *, existing=False):
         self.db = directory / "photos.sqlite"
-        setup_gallery(self.db)
+        setup_gallery(self.db, existing=existing)
 
     def connect(self):
         return sqlite3.connect(self.db.absolute().as_uri()+"?mode=rw", uri=True, timeout=5)

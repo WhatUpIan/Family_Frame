@@ -17,9 +17,11 @@ import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
 from pilot import business, library, displays
+from pilot.invites import START_COMMANDS, STOP_COMMANDS
 from pilot.media import setup_gallery
 
 LOG = logging.getLogger("uvicorn.error")
@@ -85,6 +87,7 @@ class Gallery:
     def __init__(self, directory, config):
         self.db = Path(directory) / "family.sqlite"
         self.config = config
+        self.approvals_loaded = False
         self.key = Ed25519PublicKey.from_public_bytes(base64.b64decode(config["public_key"], validate=True))
         if len(config["token"]) < 40 or not config["family"]:
             raise ValueError("Missing token or family")
@@ -94,7 +97,18 @@ class Gallery:
         # Match the account registry's bounded wait for a concurrent MMS commit.
         return sqlite3.connect(self.db.absolute().as_uri()+"?mode=rw", uri=True, timeout=5)
 
-    def ingest(self, raw, timestamp, signature):
+    def _can_receive_without_portal(self, payload):
+        # Before the registry loads, even a configured sender may have been
+        # removed. Consent changes and other destinations need that registry.
+        targets = payload.get("to")
+        if not self.approvals_loaded or not isinstance(targets, list) or len(targets) != 1:
+            return False
+        if not isinstance(targets[0], dict) or targets[0].get("phone_number") != self.config["number"]:
+            return False
+        command = (payload.get("text") or "").strip().upper()
+        return command not in STOP_COMMANDS and command not in START_COMMANDS
+
+    def ingest(self, raw, timestamp, signature, *, portal_failed=False):
         try:
             if abs(time.time() - int(timestamp)) > 300:
                 raise ValueError()
@@ -103,9 +117,13 @@ class Gallery:
             raise HTTPException(403)
         try:
             event = json.loads(raw)["data"]
+            if portal_failed and event["event_type"] == "message.finalized":
+                raise HTTPException(503)
             if event["event_type"] != "message.received":
                 return
             p = event["payload"]
+            if portal_failed and not self._can_receive_without_portal(p):
+                raise HTTPException(503)
             sender = self.config["family"].get(p["from"]["phone_number"])
             if not isinstance(p["from"]["phone_number"],str) or not isinstance(p["id"],str):
                 raise ValueError
@@ -175,25 +193,34 @@ def create_app(directory=None, config=None):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.gallery = gallery
+    app.state.portal_failed = False
 
     @app.get("/health")
-    def health():
+    def health(response: Response):
+        if app.state.portal_failed:
+            response.status_code = 503
+            response.headers["Cache-Control"] = "no-store"
+            return {"ok": False}
         return {"ok": True, "roku_version": slides.VERSION, "edition": business.EDITION}
+
+    def dispatch(raw, stamp, signature):
+        # Both routes can wait for SQLite. Keep them ordered on one worker
+        # without holding up the ASGI event loop during a busy write.
+        gallery.ingest(raw, stamp, signature, portal_failed=app.state.portal_failed)
+        portal = getattr(app.state, "portal", None)
+        if portal is not None:
+            portal.state.route(raw, stamp, signature)
 
     @app.post("/telnyx", status_code=204)
     async def receive(request: Request):
         body = bytearray()
         async for chunk in request.stream():
-            body.extend(chunk)
-            if len(body) > 256000:
+            if len(body) + len(chunk) > 256000:
                 raise HTTPException(413)
+            body.extend(chunk)
         stamp = request.headers.get("telnyx-timestamp", "")
         signature = request.headers.get("telnyx-signature-ed25519", "")
-        raw = bytes(body)
-        gallery.ingest(raw, stamp, signature)
-        portal = getattr(app.state, "portal", None)
-        if portal is not None:
-            portal.state.route(raw, stamp, signature)
+        await run_in_threadpool(dispatch, bytes(body), stamp, signature)
 
     from pilot import slides
 
