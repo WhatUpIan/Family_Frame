@@ -70,10 +70,9 @@ def build(original=None, storage=None, password=None):
         key = Ed25519PublicKey.from_public_bytes(base64.b64decode(os.environ["PILOT_PUBLIC_KEY"].strip(), validate=True))
         prefix = ""
     reserved = original.config["number"] if original else None
-    # The Telnyx webhook stays on its existing Railway address.
-    webhook_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
-    origin = links.public_origin(webhook_domain, integrated=original is not None)
-    if webhook_domain and not origin:
+    domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+    origin, webhook_domain = links.addresses(domain, integrated=original is not None)
+    if domain and not origin:
         raise RuntimeError("Invalid Railway domain")
     base = origin + prefix if origin else ""
 

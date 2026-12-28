@@ -62,6 +62,14 @@ class PublicLinks(unittest.TestCase):
         self.assertIn(PORTAL + "/#invite=", text)
         self.assertNotIn(RAILWAY, text)
 
+    def test_railway_can_advertise_the_custom_domain_on_restart(self):
+        with patch.dict(os.environ, RAILWAY_PUBLIC_DOMAIN="framelee.com"), \
+                TestClient(self.f.build(), base_url=SITE) as client, \
+                patch("pilot.inventory.discover", return_value={self.f.other}) as inventory:
+            client.post("/manage/inventory/check", headers=self.f.admin).raise_for_status()
+            inventory.assert_called_once_with(RAILWAY)
+            self.assertIn('href="' + PORTAL + '/tv.zip"', client.get("/manage/").text)
+
     def test_existing_railway_tv_can_pair_on_framelee(self):
         challenge = self.c.post("/manage/pair/start").json()
         code = challenge["code"]

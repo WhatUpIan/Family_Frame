@@ -52,7 +52,7 @@ def build():
     app = create_app(root, dict(number=number, token=token, family=family,
                                 public_key=os.environ["TELNYX_PUBLIC_KEY"].strip()))
     auth = HTTPBasic()
-    origin = links.public_origin(os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(), integrated=True)
+    origin, _ = links.addresses(os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(), integrated=True)
 
     @app.get("/")
     def home(request: Request, response: Response):

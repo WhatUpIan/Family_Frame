@@ -16,7 +16,7 @@ Version 3.0 adds tables inside the existing per-frame SQLite files, leaving the 
 ## Website and dashboard
 
 - Share [Framelee](https://framelee.com/) and the [dashboard](https://framelee.com/manage/). The production website, copied codes, Messages and Telnyx invitations, and Roku downloads use these addresses. An invitation or pairing code belongs in the URL fragment and should only be shared privately.
-- Keep the existing Railway hostname and `RAILWAY_PUBLIC_DOMAIN` in place. Old links, installed TVs, and the Telnyx webhook still use it. A browser may need to sign in separately on each domain. Do not reset accounts or issue replacement credentials for this change.
+- Keep both domains active. Railway may populate `RAILWAY_PUBLIC_DOMAIN` with either one. Old links, installed TVs and the Telnyx webhook still use the Railway hostname. A browser may need to sign in separately on each domain. Do not reset accounts or issue replacement credentials for this change.
 - A TV running an older package receives the new QR destination the next time it requests a pairing code. Paired TVs need no reinstall. Roku 2.5 build 2 recognizes the previous production server in the TV registry without rewriting it. If the production hostname ever changes, review both `pilot/links.py` and the exact server match in `GalleryScene.brs`. Other deployments use their own host.
 - Browsers requesting HTML at `/` see the public website when the portal is enabled. The default JSON status response and `/health` remain available for monitoring.
 - At `/manage/`, select **My family** if signed in as an administrator. **Photos** shows the latest photo, archive, removed photos and paired TV names. The dashboard reports pairing status. The Roku controls the current slide locally.
