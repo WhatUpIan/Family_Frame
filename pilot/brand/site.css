@@ -21,6 +21,14 @@ h1 svg { position: absolute; width: 101%; left: 0; top: 97%; fill: var(--fr-acti
 .stories img { aspect-ratio: 1.86; object-position: center 38% }
 h2 { font-size: clamp(2.3rem, 3.8vw, 3.6rem); letter-spacing: -.06em; margin: 1.4rem 0 .7rem }
 .stories p,li { font-size: 1.15rem; max-width: 46ch; color: var(--fr-secondary) }
+#business {
+  margin-top: 5vw; display: flex; align-items: center; flex-wrap: wrap; gap: 2rem; justify-content: space-between;
+  background: #191715; border-radius: 1.8rem; padding: clamp(1.5rem,4.2vw,4rem); color: #fff8ee;
+}
+#business strong { color: #ff855f }
+#business h2 { margin-top: .7rem; font-size: clamp(2rem,3.15vw,3.2rem) }
+#business div { flex: 1 1 32rem; min-width: 0 }
+#business p { color: #ede2d8; max-width: 60ch; font-size: 1.15rem }
 #how { margin: 6vw auto; padding: 4vw 0; border-top: 1px solid #10101033 }
 #how ol { display: grid; grid-template-columns: repeat(3,1fr); gap: 4%; padding: 0; list-style: none; margin: 2.5rem 0 }
 li { counter-increment: steps }

@@ -1,16 +1,18 @@
 """Each pilot household gets an independent photo inbox."""
 import io
 import logging
-import secrets
 import sqlite3
-import time
 from contextlib import closing
 from urllib.parse import urljoin
 import re
 
 import httpx
-from fastapi import HTTPException
 from PIL import Image, ImageOps
+
+if __package__:
+    from . import business
+else:
+    import business
 
 LOG = logging.getLogger("uvicorn.error")
 LIMIT = 10 * 1024 * 1024
@@ -83,39 +85,22 @@ class Gallery:
               CREATE TABLE IF NOT EXISTS photos(
                 id TEXT PRIMARY KEY, sender TEXT, caption TEXT, jpeg BLOB);
             """)
+            business.setup(db)
 
     def connect(self):
         return sqlite3.connect(self.db, timeout=2)
 
     def queue(self, p, sender):
-        try:
-            caption = " ".join((p.get("text") or "").split())[:100]
-            rows = [(p["id"], i, part["url"], sender, caption)
-                    for i, part in enumerate((p.get("media") or [])[:10])
-                    if (part.get("content_type") or "image/").startswith("image/")]
-        except (ValueError, KeyError, TypeError, AttributeError):
-            raise HTTPException(400)
-        with closing(self.connect()) as db, db:
-            db.executemany("INSERT OR IGNORE INTO inbox(message,part,url,sender,caption) VALUES(?,?,?,?,?)", rows)
+        business.enqueue(self, p, sender)
 
-    def save(self, jpeg, sender, caption, job=None):
-        with closing(self.connect()) as db, db:
-            db.execute("INSERT INTO photos VALUES(?,?,?,?)", (secrets.token_hex(24), sender, caption, jpeg))
-            if job is not None:
-                self.finish(db, job)
-
-    @staticmethod
-    def finish(db, job):
-        # Retain only the deduplication key after processing.
-        db.execute("UPDATE inbox SET url=NULL, sender=NULL, caption=NULL WHERE rowid=?", (job,))
+    def save(self, jpeg, sender, caption, job=None, guest=False):
+        business.complete(self, jpeg, sender, caption, job, guest)
 
     def process(self):
-        with closing(self.connect()) as db:
-            row = db.execute("""SELECT rowid,url,sender,caption,attempts FROM inbox
-                WHERE url IS NOT NULL AND due<=? ORDER BY rowid LIMIT 1""", (time.time(),)).fetchone()
+        row = business.next_job(self)
         if not row:
             return False
-        job, url, sender, caption, attempts = row
+        job, url, sender, caption, attempts, guest = row
         try:
             stage = "download"
             raw = fetch(url)
@@ -130,13 +115,8 @@ class Gallery:
             elif isinstance(exc, Image.UnidentifiedImageError):
                 reason = "unsupported or unreadable image, try JPEG"
             LOG.warning("Attachment %d attempt %d failed during %s (%s)", job, attempts + 1, stage, reason)
-            with closing(self.connect()) as db, db:
-                if attempts >= 4:
-                    self.finish(db, job)
-                else:
-                    db.execute("UPDATE inbox SET attempts=attempts+1,due=? WHERE rowid=?",
-                               (time.time() + 5 * 3**attempts, job))
+            business.retry(self, job, attempts, guest)
         else:
-            self.save(jpeg, sender, caption, job)
-            LOG.info("Attachment %d saved to gallery", job)
+            self.save(jpeg, sender, caption, job, guest)
+            LOG.info("Attachment %d processed", job)
         return True

@@ -21,10 +21,10 @@ from starlette.concurrency import run_in_threadpool
 
 if __package__:
     from .media import Gallery, LOG
-    from . import slides, pairing, accounts, inventory, invites
+    from . import slides, pairing, accounts, inventory, invites, business
 else:
     from media import Gallery, LOG
-    import slides, pairing, accounts, inventory, invites
+    import slides, pairing, accounts, inventory, invites, business
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -45,6 +45,7 @@ class Spare(BaseModel):
 
 
 class Enrollment(BaseModel):
+    mode: business.Mode = "personal"
     invite: invites.Invitation | None = None
     name: str = Field(min_length=1,max_length=32)
     number: str | None = Field(default=None,pattern=PHONE)
@@ -106,9 +107,15 @@ def build(original=None, storage=None, password=None):
 
     def stats(home):
         with closing(gallery_for(home).connect()) as db:
-            count, size = db.execute("SELECT count(*),coalesce(sum(length(jpeg)),0) FROM photos").fetchone()
+            db.execute("BEGIN")
+            table = business.library(db)
+            count, size = db.execute(f"SELECT count(*),coalesce(sum(length(jpeg)),0) FROM {table}").fetchone()
+            if table == "business_photos":
+                queued = db.execute("SELECT count(*) FROM guest_jobs").fetchone()[0]
+                pending = db.execute("SELECT count(*) FROM review_queue").fetchone()[0]
+                return dict(mode="business", photos=count, size=size, queued=queued, pending=pending)
             queued = db.execute("SELECT count(*) FROM inbox WHERE url IS NOT NULL").fetchone()[0]
-        return dict(photos=count, size=size, queued=queued)
+        return dict(mode="personal", photos=count, size=size, queued=queued, pending=0)
 
     def work(stop):
         while not stop.is_set():
@@ -153,6 +160,10 @@ def build(original=None, storage=None, password=None):
     def script():
         return FileResponse(HERE / "ui.js", media_type="text/javascript")
 
+    @app.get("/studio.js")
+    def studio_script():
+        return FileResponse(HERE / "studio.js", media_type="text/javascript")
+
     @app.get("/style.css")
     def style():
         return FileResponse(HERE / "style.css")
@@ -161,7 +172,7 @@ def build(original=None, storage=None, password=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True, "edition": slides.VERSION,
+        return {"ok": True, "edition": business.EDITION,
                 "snapshot_complete": bool(original and (root.parent / "before-2.5" / "complete").is_file())}
 
     def resolve(value, db):
@@ -204,6 +215,7 @@ def build(original=None, storage=None, password=None):
         return user[1]
 
     household = Depends(family_id)
+    business.mount(app, household, gallery_for)
     pairing.mount(app, registry, household, domain, prefix, reserved, digest, slides)
     owner = require("owner")
     operator = require("admin")
@@ -283,7 +295,9 @@ def build(original=None, storage=None, password=None):
             row = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()
             if not row:
                 raise HTTPException(404)
-            result = invites.prepare(db,home,row[0],body,base,reserved,digest,verified)
+            with closing(gallery_for(home).connect()) as files:
+                personal = not business.enabled(files)
+            result = invites.prepare(db,home,row[0],body,base,reserved,digest,verified,personal)
         return invites.deliver(registry,result,body,digest)
 
     @app.post("/homes")
@@ -316,9 +330,14 @@ def build(original=None, storage=None, password=None):
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "This number already belongs to a household")
             if contact.invite:
-                result = invites.prepare(db,home,number,contact.invite,base,reserved,digest,verified)
+                result = invites.prepare(db,home,number,contact.invite,base,reserved,digest,verified,
+                                         contact.mode == "personal")
             (root / home).mkdir(mode=0o700)
-            galleries[home] = Gallery(root / home)
+            gallery = Gallery(root / home)
+            if contact.mode == "business":
+                with closing(gallery.connect()) as files, files:
+                    business.set_mode(files, contact.mode)
+            galleries[home] = gallery
         if contact.invite:
             return invites.deliver(registry,result,contact.invite,digest)
         return {"code": token,"number":number}
@@ -368,20 +387,28 @@ def build(original=None, storage=None, password=None):
             db.execute("DELETE FROM senders WHERE home=? AND number=?", (home, contact.number))
         return {"ok": True}
 
+    def collection(home):
+        with closing(gallery_for(home).connect()) as db:
+            db.execute("BEGIN")
+            rows = db.execute(f"SELECT id,sender,caption FROM {business.library(db)} ORDER BY rowid DESC")
+            return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
+
+    def original_image(home, key):
+        with closing(gallery_for(home).connect()) as db:
+            db.execute("BEGIN")
+            row = db.execute(f"SELECT jpeg FROM {business.library(db)} WHERE id=?", (key,)).fetchone()
+            if not row:
+                raise HTTPException(404)
+            return Response(row[0], media_type="image/jpeg")
+
     if original:
         @app.get("/archive")
         def archive(_=operator):
-            with closing(original.connect()) as db:
-                rows = db.execute("SELECT id,sender,caption FROM photos ORDER BY rowid DESC")
-                return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
+            return collection("original")
 
         @app.get("/archive/{photo}")
         def archived_image(photo: str, _=operator):
-            with closing(original.connect()) as db:
-                row = db.execute("SELECT jpeg FROM photos WHERE id=?", (photo,)).fetchone()
-                if not row:
-                    raise HTTPException(404)
-                return Response(row[0], media_type="image/jpeg")
+            return original_image("original", photo)
 
     @app.get("/slides")
     def frames(pair: bool = False, home=reader):
@@ -395,46 +422,51 @@ def build(original=None, storage=None, password=None):
         return slides.slide(gallery_for(home), photo, layout, frame, bg)
 
     @app.get("/feed")
-    def feed(home=reader):
-        with closing(gallery_for(home).connect()) as db:
-            rows = db.execute("SELECT id,sender,caption FROM photos ORDER BY rowid DESC")
-            return {"photos": [dict(id=k, sender=n, caption=c) for k,n,c in rows]}
+    def feed(home=reader, user=Depends(identity)):
+        if user[0] == "tv":
+            return slides.listing(gallery_for(home), False, full_personal=True)
+        return collection(home)
 
     @app.get("/image/{photo}")
-    def image(photo: str, home=reader):
-        with closing(gallery_for(home).connect()) as db:
-            row = db.execute("SELECT jpeg FROM photos WHERE id=?", (photo,)).fetchone()
-            if not row:
-                raise HTTPException(404)
-            return Response(row[0], media_type="image/jpeg")
+    def image(photo: str, home=reader, user=Depends(identity)):
+        if user[0] == "tv":
+            return slides.tv_image(gallery_for(home), photo)
+        return original_image(home, photo)
+
+    def tables(db):
+        return ("business_photos", "business_removed") if business.enabled(db) else ("photos", "removed")
 
     @app.delete("/image/{photo}")
     def delete(photo: str, home=household):
         with closing(gallery_for(home).connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE TABLE IF NOT EXISTS removed(id TEXT PRIMARY KEY,sender TEXT,caption TEXT,jpeg BLOB)")
-            if not db.execute("INSERT INTO removed SELECT * FROM photos WHERE id=?", (photo,)).rowcount:
+            photos, trash = tables(db)
+            db.execute(f"CREATE TABLE IF NOT EXISTS {trash}(id TEXT PRIMARY KEY,sender TEXT,caption TEXT,jpeg BLOB)")
+            if not db.execute(f"INSERT INTO {trash} SELECT * FROM {photos} WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
-            db.execute("DELETE FROM photos WHERE id=?", (photo,))
+            db.execute(f"DELETE FROM {photos} WHERE id=?", (photo,))
         return {"ok": True}
 
     @app.get("/removed")
     def removed(home=household):
         with closing(gallery_for(home).connect()) as db:
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='removed'").fetchone():
+            db.execute("BEGIN")
+            _, trash = tables(db)
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
                 return []
             return [dict(id=k,sender=n,caption=c) for k,n,c in db.execute(
-                "SELECT id,sender,caption FROM removed ORDER BY rowid DESC")]
+                f"SELECT id,sender,caption FROM {trash} ORDER BY rowid DESC")]
 
     @app.post("/restore/{photo}")
     def restore(photo: str, home=household):
         with closing(gallery_for(home).connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='removed'").fetchone():
+            photos, trash = tables(db)
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
                 raise HTTPException(404)
-            if not db.execute("INSERT INTO photos SELECT * FROM removed WHERE id=?", (photo,)).rowcount:
+            if not db.execute(f"INSERT INTO {photos} SELECT * FROM {trash} WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
-            if not db.execute("DELETE FROM removed WHERE id=?", (photo,)).rowcount:
+            if not db.execute(f"DELETE FROM {trash} WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
         return {"ok": True}
 
@@ -483,8 +515,8 @@ def build(original=None, storage=None, password=None):
         if to == reserved:
             return
         with registry() as db:
-            row = db.execute("""SELECT h.id,s.name FROM homes h JOIN senders s ON h.id=s.home
-                                WHERE h.number=? AND s.number=?""", (to, sender)).fetchone()
+            row = db.execute("""SELECT h.id,s.name FROM homes h LEFT JOIN senders s
+                                ON h.id=s.home AND s.number=? WHERE h.number=?""", (sender, to)).fetchone()
         if row:
             galleries[row["id"]].queue(p, row["name"])
 

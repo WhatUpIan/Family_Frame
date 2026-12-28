@@ -42,7 +42,7 @@ def status(db, home):
     return dict(row) if row["expires"] > time.time() else dict(row,state="Expired")
 
 
-def prepare(db, home, number, body, base, reserved, digest, verified):
+def prepare(db, home, number, body, base, reserved, digest, verified, personal=True):
     now = int(time.time())
     name = body.name.strip()
     if not name or not base:
@@ -63,11 +63,13 @@ def prepare(db, home, number, body, base, reserved, digest, verified):
         if history[1]>=3 or (history[0] and history[0]>now-60):
             raise HTTPException(429,"Wait 60 seconds between texts. Limit of three per cellphone per day.")
     previous = db.execute("SELECT * FROM invitations WHERE home=?", (home,)).fetchone()
-    if previous and previous["cell"]!=body.cell and previous["added"]:
+    if personal and previous and previous["cell"]!=body.cell and previous["added"]:
         db.execute("DELETE FROM senders WHERE home=? AND number=? AND name=?",
                    (home,previous["cell"],previous["name"]))
-    added = db.execute("INSERT OR IGNORE INTO senders VALUES(?,?,?)",(home,body.cell,name)).rowcount
-    if previous and previous["cell"]==body.cell and previous["added"]:
+    added = 0
+    if personal:
+        added = db.execute("INSERT OR IGNORE INTO senders VALUES(?,?,?)",(home,body.cell,name)).rowcount
+    if personal and previous and previous["cell"]==body.cell and previous["added"]:
         added |= db.execute("UPDATE senders SET name=? WHERE home=? AND number=? AND name=?",
                             (name,home,body.cell,previous["name"])).rowcount
     # Replacing an unclaimed invitation invalidates prior owner links, never TV credentials.

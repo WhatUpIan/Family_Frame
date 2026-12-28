@@ -2,7 +2,7 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY invites.py inventory.py accounts.py pairing.py app.py slides.py media.py index.html style.css ui.js ./
+COPY invites.py inventory.py accounts.py pairing.py app.py slides.py media.py business.py index.html style.css ui.js studio.js ./
 COPY roku ./roku
 COPY brand ./brand
 ENV PILOT_DIR=/pilot-data

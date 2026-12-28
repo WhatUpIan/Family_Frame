@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Framelee · Dashboard</title>
+<title>Framelee 3.0 · Dashboard</title>
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
 <link rel="stylesheet" href="./brand/base.css">
@@ -43,12 +43,12 @@
 <dialog id="sendPhoto" aria-labelledby="sendTitle">
   <button class="plain" id="closeSend" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   <h2 id="sendTitle">Add photos by text</h2>
-  <p>From an approved phone, attach a photo in Messages and send it to this frame. Add a caption if you like.</p>
+  <p id="sendHow">From an approved phone, attach a photo in Messages and send it to this frame. Add a caption if you like.</p>
   <strong id="photoNumber"></strong>
   <a class="pill" id="textPhoto">Open Messages</a>
   <button class="plain" id="copyNumber">Copy number</button>
   <p class="hint" role="status" id="copyStatus"></p>
-  <p class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
+  <p id="sendHint" class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
 </dialog>
 <aside id="invite" hidden><strong id="inviteTitle"></strong><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
 <aside hidden id="backup"><b>Save your new recovery key</b><p>Store it privately in your password manager. This key is shown once. Previous keys have expired.</p><code id="recovery"></code><button id="secured">I saved my key</button></aside>
@@ -59,8 +59,14 @@
   <button id="peopleTab" aria-controls="people">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20c0-8 14-8 14 0M16 5a3 3 0 0 1 0 6m2 3c3 1 4 3 4 6"/></svg>Senders
   </button>
+  <button id="reviewTab" aria-controls="review" hidden>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 6 6L21 6"/></svg>Review <span id="badge">0</span>
+  </button>
   <button id="tvTab" aria-controls="televisions">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/></svg>TVs &amp; slideshow
+  </button>
+  <button id="studioTab" aria-controls="studio">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg><span id="studioName">Frame mode</span>
   </button>
 </nav>
 <div id="adminStats"></div>
@@ -77,7 +83,7 @@
       <div id="empty" hidden>
         <img src="./brand/ee.svg" width="75" height="42" alt="">
         <h2>Your first photo goes here</h2>
-        <p>Choose Add photos to send a picture from an approved phone.</p>
+        <p id="emptyHint">Choose Add photos to send a picture from an approved phone.</p>
       </div>
       <figure id="preview" tabindex="-1" aria-label="Selected photo" hidden>
         <div class="stage"><img id="surroundPhoto" alt=""><img id="featured" alt=""></div>
@@ -109,6 +115,54 @@
   <details id="bin" hidden><summary id="binTitle">Removed photos</summary><div id="deleted"></div></details>
   <div id="photos"></div>
 </section>
+<section id="review" hidden>
+  <div class="recent"><h2>Photo review</h2><button class="outline" id="checkQueue">Refresh queue</button></div>
+  <p>Only approve photos you have permission to display in public. Check the caption for names and other private details.</p>
+  <p id="queueStatus" role="status"></p>
+  <div id="requests" class="cards"></div>
+  <dialog id="inspect" aria-label="Photo under review"><img id="reviewPhoto" alt="Guest submission"><form method="dialog"><button>Close</button></form></dialog>
+</section>
+<section id="studio" hidden>
+  <div class="panel pad modePanel">
+    <div><small>Framelee 3.0</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
+    <button class="outline" id="switchMode">Switch to Business</button>
+  </div>
+  <p id="studioStatus" role="status"></p>
+  <div class="grid" id="tools" hidden>
+    <section class="panel pad">
+      <h2>Branded watermark</h2>
+      <p>Add a logo to guest photos on TV. Your saved photos stay unchanged.</p>
+      <canvas width="960" height="540" id="mockup" aria-label="Watermark placement preview"></canvas>
+      <form id="branding">
+        <label>Logo image<input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <p class="hint">A transparent PNG works best. JPEG and WebP also work. Up to 10 MB.</p>
+        <label>Placement<select id="corner">
+          <option value="top-right">Top right</option><option value="top-left">Top left</option>
+          <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left, above captions</option>
+        </select></label>
+        <label>Size <output id="scaleValue" for="scale"></output><input id="scale" type="range" min="6" max="30"></label>
+        <label>Opacity <output id="opacityValue" for="opacity"></output><input id="opacity" type="range" min="15" max="100" step="5"></label>
+        <button>Save watermark</button>
+      </form>
+      <button class="plain" id="removeLogo">Remove logo</button>
+    </section>
+    <section class="panel pad">
+      <h2>Promotional slides</h2>
+      <p>Show offers, menus or announcements between guest photos. With no photos, active slides play on their own.</p>
+      <form id="rotation">
+        <label>Show a promotion<select id="frequency"><option value="1">After each photo</option><option value="3">Every 3 photos</option><option value="5">Every 5 photos</option><option value="10">Every 10 photos</option></select></label>
+        <button class="outline">Save rotation</button>
+      </form>
+      <form id="promoForm">
+        <label>Private slide title<input id="promoTitle" required maxlength="60" placeholder="Weekend special"></label>
+        <label>Slide image<input id="promoFile" required type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <p class="hint">Use a 16 × 9 image up to 10 MB. Include the offer in the artwork and leave room for the TV label at bottom left.</p>
+        <button>Publish slide</button>
+      </form>
+      <div id="promos"></div>
+    </section>
+  </div>
+</section>
 <section id="televisions" hidden>
 <section id="connect" class="panel pad" hidden>
 <small>Roku activation</small><h2 id="pairHeading"></h2>
@@ -130,13 +184,14 @@
 <div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div></div>
 <div class="panel pad"><form id="add">
 <h2 id="action"></h2><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
+<label id="enrollMode" hidden>Frame mode<select id="newMode"><option value="personal">Personal · Approved senders</option><option value="business">Business · Review every photo</option></select></label>
 <label id="assignment" hidden>Number assignment<select id="source"></select></label>
 <label id="phoneRow"><span id="phonelabel"></span><input required id="phone" type="tel" placeholder="+1 202 555 0100" autocomplete="off"></label>
 <fieldset id="contact" hidden disabled>
 <legend>Primary contact</legend>
 <label>Sender name<input id="recipient" required maxlength="32" autocomplete="off"></label>
 <label>Personal cellphone<input id="cell" required type="tel" placeholder="(404) 555-0123" autocomplete="off"></label>
-<p class="hint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
+<p class="hint" id="contactHint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
 <label>Send invitation via<select id="delivery"><option value="messages">My Messages app</option><option id="autoText" value="telnyx">Telnyx SMS</option></select></label>
 <p class="hint" id="smsNote"></p>
 <label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Framelee invitation by text.</label>
@@ -155,6 +210,7 @@
 <div id="pool"></div><p id="provider" class="hint"></p></details>
 </section>
 </main>
+<script src="./studio.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

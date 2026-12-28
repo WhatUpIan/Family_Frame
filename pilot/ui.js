@@ -39,7 +39,8 @@ function action(fn) {
   };
 }
 async function api(path, method='GET', data, binary=false) {
-  const result = await fetch("."+path, {method, headers: {'X-Frame':'portal','Content-Type':'application/json'},body:JSON.stringify(data)});
+  const file=data instanceof Blob;
+  const result = await fetch("."+path, {method, headers: {'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'},body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
     throw new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
@@ -61,7 +62,7 @@ function button(text,fn) {
 function invite(data) {
   $('messages').hidden=!data.message;
   $('messages').removeAttribute('href');
-  $('inviteTitle').textContent=data.number?'Family photo number · '+data.number:'New family invitation';
+  $('inviteTitle').textContent=data.number?'Frame photo number · '+data.number:'New family invitation';
   $('instructions').textContent='Share the invitation privately. It stops working once they create an email login.';
   inviteText=data.message || 'Join Framelee at '+location.origin+location.pathname+' and enter this private invitation in the family password field: '+data.code;
   if(data.message){
@@ -78,7 +79,8 @@ function invite(data) {
   window.scrollTo(0,0);
 }
 let section=scanned?'televisions':'gallery';
-const tabs={gallery:'photosTab',people:'peopleTab',televisions:'tvTab'};
+const tabs={gallery:'photosTab',people:'peopleTab',review:'reviewTab',televisions:'tvTab',studio:'studioTab'};
+const studio=frameStudio();
 function showSection(next){
   section=next;
   for(const [id,tab] of Object.entries(tabs)){
@@ -135,6 +137,7 @@ async function loadPicture(img){
   }
 }
 function displayImage(img){
+  studio.previewPhoto(img);
   $('featured').alt=img.alt;
   for(const preview of [$('featured'),$('surroundPhoto')]){
     if(img.src) preview.src=img.src;
@@ -205,6 +208,8 @@ async function refresh(){
     $('delivery').value='messages';
     $('consent').checked=false;
   }else clearInvite();
+  const business=a.mode==='business';
+  await studio.setup(a);
   setupFlow(a);
   $('switcher').hidden=!operator;
   $('mine').setAttribute('aria-pressed',!admin);
@@ -219,7 +224,7 @@ async function refresh(){
   if(admin) $('adminStats').append($('metrics'));
   else $('frameSettings').before($('metrics'));
   $('metrics').replaceChildren();
-  for(const [amount,label] of [[total('photos'),'Photos'],[(total('size')/1048576).toFixed(1)+' MB','Gallery size'],[admin?total('paired'):a.devices.length,'Paired TVs'],[total('queued'),'Pending items']]){
+  for(const [amount,label] of [[total('photos'),'Photos'],[(total('size')/1048576).toFixed(1)+' MB','Gallery size'],[admin?total('paired'):a.devices.length,'Paired TVs'],[total('queued')+total('pending'),'Pending items']]){
     const box=node('div');
     box.append(node('strong',amount),node('span',label));
     $('metrics').append(box);
@@ -227,18 +232,18 @@ async function refresh(){
   if(!admin) await household(a);
   $('login').hidden=true;
   $('portal').hidden=$('exit').hidden=false;
-  $('title').textContent=admin?'Family overview':a.name;
-  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' households enrolled':'Text photos to '+a.number;
-  $('listtitle').textContent=admin?'Households':'Approved senders';
-  $('action').textContent=admin?'Enroll a household':'Add a sender';
-  $('namelabel').textContent=admin?'Household name':'Display name';
+  $('title').textContent=admin?'Frame overview':a.name;
+  $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled':(business?'Business':'Personal')+' · Text photos to '+a.number;
+  $('listtitle').textContent=admin?'Families & businesses':'Approved senders';
+  $('action').textContent=admin?'Enroll a frame':'Add a sender';
+  $('namelabel').textContent=admin?'Family or business name':'Display name';
   $('phonelabel').textContent=admin?'Dedicated pilot MMS number':'Mobile number';
   $('note').textContent=admin?'Assign a new Telnyx number on the pilot profile. Leave your original number on its existing profile.':'Use the same number again to update a display name.';
   $('submit').textContent=admin?'Enroll family':'Save sender';
   $('add').hidden=admin && a.homes.length>=a.limit;
   $('full').hidden=!$('add').hidden;
   $('note').hidden=$('add').hidden;
-  if(admin) $('ready').textContent=a.homes.filter(h=>h.approved && (h.issued||h.paired)).length+' of '+a.homes.length+' households have a sender and TV access.';
+  if(admin) $('ready').textContent=a.homes.filter(h=>(h.approved || h.mode==='business') && (h.issued||h.paired)).length+' of '+a.homes.length+' frames can receive photos and have TV access.';
   $('tv').hidden=admin;
   if(admin) clearPhotos();
   if(admin){ changeSource(); deliveryMode(); }
@@ -246,7 +251,7 @@ async function refresh(){
   for(const entry of admin?a.homes:a.senders){
     const row=node('div',null,'row'), info=node('div');
     info.append(node('b',entry.name),node('span',entry.number));
-    if(admin) info.append(node('span',[countLabel(entry.approved,'sender'),countLabel(entry.paired,'paired TV'),countLabel(entry.photos,'photo')].join(' · ')),
+    if(admin) info.append(node('span',[entry.mode==='business'?'Business · '+entry.pending+' to review':'Personal · '+countLabel(entry.approved,'sender'),countLabel(entry.paired,'paired TV'),countLabel(entry.photos,'photo')].join(' · ')),
       node('span',(entry.size/1048576).toFixed(1)+' MB · '+entry.queued+' pending'+(entry.issued?' · Legacy access':'' )));
     if(entry.invitation){
       const meta=entry.invitation;
@@ -254,6 +259,9 @@ async function refresh(){
       if(meta.state!=='Active')info.append(button(meta.cell?'Reissue invitation':'Invite by text',async()=>{
         clearInvite();
         pendingHome=entry;
+        $('enrollMode').hidden=true;
+        $('newMode').value=entry.mode;
+        studio.contactHint();
         $('action').textContent='Invite '+entry.name;
         $('name').value=entry.name;
         $('name').disabled=true;
@@ -369,6 +377,7 @@ $('add').onsubmit=action(async()=>{
   if(/^1\d{10}$/.test(number))number='+'+number;
   const data={name:$('name').value.trim(),number};
   if(admin){
+    data.mode=$('newMode').value;
     data.source=$('source').value;
     if(data.source!=='manual')delete data.number;
     let cell=$('cell').value.replace(/[ ().-]/g,'');
@@ -378,7 +387,8 @@ $('add').onsubmit=action(async()=>{
     const body={name:$('recipient').value.trim(),cell,method:$('delivery').value,consent:$('consent').checked,request_id:requestId};
     const warning=pendingHome?'This replaces the previous invitation and signs out unregistered web sessions. Changing the contact can remove their previously added sender. ':'';
     const message=body.method==='telnyx'?'Send a text now to ':'Prepare a private invitation for ';
-    if(!confirm(warning+message+cell+' and approve this phone for '+data.name+'?'))return;
+    const ending=data.mode==='business'?' for '+data.name+'? Every guest photo will need review.':' and approve this phone for '+data.name+'?';
+    if(!confirm(warning+message+cell+ending))return;
     const result=pendingHome?await api('/homes/'+pendingHome.id+'/invite','POST',body):await api('/homes','POST',{...data,invite:body});
     requestId=crypto.randomUUID();
     invite(result);
@@ -469,6 +479,7 @@ function setupFlow(a){
     return;
   }
   $('phoneRow').hidden=$('phone').disabled=false;
+  if(a.mode==='business')return;
   if((scanned && $('digits').value) || (a.protected && a.photos && a.devices.length))return;
   const steps=[
     [!!profile.email,'Create a login','Save your email, password and recovery key.','signup'],

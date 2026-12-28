@@ -1,6 +1,17 @@
-# Framelee
+# Framelee 3.0
 
-Framelee is the web redesign of Family Frame 2.5. Use the existing Railway service, repository root Dockerfile, mounted volume, domain and variables. The redesign introduces no schema changes, credential rotation or photo migration. Existing Roku installations keep the Family Frame name and their pairings. The SMS invitation template and Telnyx configuration are unchanged.
+Framelee 3.0 runs on the existing Railway service with the repository root Dockerfile, volume, domain and variables. The web app and server are 3.0. Installed Roku packages keep the Family Frame name, version and pairings. The SMS invitation template and Telnyx configuration are unchanged.
+
+## Choose a mode
+
+Existing frames start in **Personal**. An administrator can choose the mode during enrollment. To change it later, sign in to the individual frame and open **Frame mode** or **Business**. Administrators can select **My family** for the original frame. Each mode has a separate gallery and removed-photo list. Switching preserves both, along with the sender list, account and TV credentials.
+
+- **Personal** accepts photos from approved numbers and displays them automatically.
+- **Business** accepts single-recipient photo messages from guests. The server verifies the Telnyx signature and destination. Every photo, including one from a known sender, goes to **Review**. Refresh the queue, enlarge the photo, check permission for public use, edit or clear the caption and approve or reject. Rejection permanently discards a submission. Approval publishes it as Guest. The queue holds 50 items including downloads. New guest intake pauses at capacity or below 64 MiB free space.
+- Under **Business**, upload a logo, set position, size and opacity and save the watermark. It is applied to TV copies only. Upload up to 12 promotional images with private management titles. Active promotions rotate after 1, 3, 5 or 10 photo slides. Surplus promotions play at the end. With no photos, promotions play alone. Pause, resume or delete a slide from the same panel.
+- **Check every TV before opening to the public.** A disconnected or cached TV can keep showing an earlier photo until it refreshes. Switching back to Personal makes family photos available on every paired TV. Use separate frames for separate audiences. Keep all public displays private if rolling back to a release that predates Business mode.
+
+Version 3.0 adds tables inside the existing per-frame SQLite files, leaving the 2.5 tables in place. Before deployment, create and verify a fresh volume snapshot with `upgrade.snapshot` and a unique version label. The legacy `snapshot_complete` health field refers to the 2.5 snapshot. Compare the original tables and TV token with the fresh copy after deployment. Keep independent backups as well.
 
 ## Website and dashboard
 

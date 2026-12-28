@@ -19,9 +19,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException, Request, Response
 from PIL import Image, ImageOps
 
+from pilot import business
+
 LOG = logging.getLogger("uvicorn.error")
 LIMIT = 10 * 1024 * 1024
-KEEP = 100
 
 
 class AttachmentError(ValueError):
@@ -95,6 +96,7 @@ class Gallery:
               CREATE TABLE IF NOT EXISTS photos(
                 id TEXT PRIMARY KEY, sender TEXT, caption TEXT, jpeg BLOB);
             """)
+            business.setup(db)
 
     def connect(self):
         return sqlite3.connect(self.db, timeout=2)
@@ -112,36 +114,22 @@ class Gallery:
                 return
             p = event["payload"]
             sender = self.config["family"].get(p["from"]["phone_number"])
-            if not sender or not any(t["phone_number"] == self.config["number"] for t in p["to"]):
+            if not isinstance(p["from"]["phone_number"],str) or not isinstance(p["id"],str):
+                raise ValueError
+            if not any(t["phone_number"] == self.config["number"] for t in p["to"]):
                 return
-            caption = " ".join((p.get("text") or "").split())[:100]
-            rows = [(p["id"], i, part["url"], sender, caption)
-                    for i, part in enumerate((p.get("media") or [])[:10])
-                    if (part.get("content_type") or "image/").startswith("image/")]
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400)
-        with closing(self.connect()) as db, db:
-            db.executemany("INSERT OR IGNORE INTO inbox(message,part,url,sender,caption) VALUES(?,?,?,?,?)", rows)
+        business.enqueue(self, p, sender)
 
-    def save(self, jpeg, sender, caption, job=None):
-        with closing(self.connect()) as db, db:
-            db.execute("INSERT INTO photos VALUES(?,?,?,?)", (secrets.token_hex(24), sender, caption, jpeg))
-            # Only limit the TV feed. Never prune the original household archive.
-            if job is not None:
-                self.finish(db, job)
-
-    @staticmethod
-    def finish(db, job):
-        # Retain only the deduplication key after processing.
-        db.execute("UPDATE inbox SET url=NULL, sender=NULL, caption=NULL WHERE rowid=?", (job,))
+    def save(self, jpeg, sender, caption, job=None, guest=False):
+        business.complete(self, jpeg, sender, caption, job, guest)
 
     def process(self):
-        with closing(self.connect()) as db:
-            row = db.execute("""SELECT rowid,url,sender,caption,attempts FROM inbox
-                WHERE url IS NOT NULL AND due<=? ORDER BY rowid LIMIT 1""", (time.time(),)).fetchone()
+        row = business.next_job(self)
         if not row:
             return False
-        job, url, sender, caption, attempts = row
+        job, url, sender, caption, attempts, guest = row
         try:
             stage = "download"
             raw = fetch(url)
@@ -156,15 +144,10 @@ class Gallery:
             elif isinstance(exc, Image.UnidentifiedImageError):
                 reason = "unsupported or unreadable image, try JPEG"
             LOG.warning("Attachment %d attempt %d failed during %s (%s)", job, attempts + 1, stage, reason)
-            with closing(self.connect()) as db, db:
-                if attempts >= 4:
-                    self.finish(db, job)
-                else:
-                    db.execute("UPDATE inbox SET attempts=attempts+1,due=? WHERE rowid=?",
-                               (time.time() + 5 * 3**attempts, job))
+            business.retry(self, job, attempts, guest)
         else:
-            self.save(jpeg, sender, caption, job)
-            LOG.info("Attachment %d saved to gallery", job)
+            self.save(jpeg, sender, caption, job, guest)
+            LOG.info("Attachment %d processed", job)
         return True
 
     def worker(self, stop):
@@ -202,7 +185,7 @@ def create_app(directory=None, config=None):
 
     @app.get("/health")
     def health():
-        return {"ok": True, "roku_version": slides.VERSION}
+        return {"ok": True, "roku_version": slides.VERSION, "edition": business.EDITION}
 
     @app.post("/telnyx", status_code=204)
     async def receive(request: Request):
@@ -239,24 +222,13 @@ def create_app(directory=None, config=None):
 
     @app.get("/feed")
     def feed(request: Request, response: Response):
-        auth = request.headers.get("authorization", "").encode()
-        if not secrets.compare_digest(auth, ("Bearer " + gallery.config["token"]).encode()):
-            raise HTTPException(401)
+        check_tv(request)
         response.headers["Cache-Control"] = "private, no-store"
-        with closing(gallery.connect()) as db:
-            return {"photos": [{"id": key, "sender": sender, "caption": caption}
-                               for key, sender, caption in db.execute(
-                                   "SELECT id,sender,caption FROM photos ORDER BY rowid DESC LIMIT ?", (KEEP,))]}
+        return slides.listing(gallery, False)
 
     @app.get("/image/{key}")
     def image(key: str, request: Request):
-        if not secrets.compare_digest(request.headers.get("authorization", "").encode(),
-                                      ("Bearer " + gallery.config["token"]).encode()):
-            raise HTTPException(401)
-        with closing(gallery.connect()) as db:
-            row = db.execute("SELECT jpeg FROM photos WHERE id=?", (key,)).fetchone()
-        if not row:
-            raise HTTPException(404)
-        return Response(row[0], media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+        check_tv(request)
+        return slides.tv_image(gallery, key)
 
     return app

@@ -12,6 +12,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from fastapi import HTTPException, Response
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
+if __package__:
+    from . import business
+else:
+    import business
+
 SIZE = (1920, 1080)
 FRAMES = ("none", "white", "oak", "walnut", "gold", "instant", "holiday")
 LAYOUTS = ("smart", "fit", "fill", "pair")
@@ -46,19 +51,26 @@ def portrait(header):
         return False
 
 
-def listing(gallery, pair):
+def listing(gallery, pair, full_personal=False):
     # Normalized JPEG headers fit in the prefix. Avoid loading full photos on polls.
     col = ",substr(jpeg,1,2048)" if pair else ""
     with closing(gallery.connect()) as db:
-        rows = db.execute("SELECT id,sender,caption" + col +
-                          " FROM photos ORDER BY rowid DESC LIMIT 100").fetchall()
+        db.execute("BEGIN")
+        table = business.library(db)
+        limit = "" if full_personal and table == "photos" else " LIMIT 100"
+        rows = db.execute(f"SELECT id,sender,caption{col} FROM {table} ORDER BY rowid DESC{limit}").fetchall()
+        if table == "business_photos":
+            revision, frequency = db.execute("SELECT revision,frequency FROM display_settings").fetchone()
+            promos = [dict(id=k, sender="Promotion", caption="") for k, in db.execute(
+                "SELECT id FROM promotions WHERE active=1 ORDER BY rowid")]
     slides, pending = [], None
     for row in rows:
         photo, sender, caption = row[:3]
         tall = pair and portrait(row[3])
         if tall and pending is not None:
             pending["id"] += "." + photo
-            pending["sender"] += "  /  " + sender
+            if table == "photos":
+                pending["sender"] += "  /  " + sender
             pending["caption"] = "   •   ".join(filter(None, [pending["caption"], caption]))
             pending = None
         else:
@@ -66,6 +78,18 @@ def listing(gallery, pair):
             slides.append(item)
             if tall:
                 pending = item
+    if table == "business_photos":
+        # Roku caches local files by ID. A new watermark must change the ID too.
+        for item in slides:
+            item["id"] = "b" + revision + "_" + item["id"]
+        if promos:
+            mixed = []
+            for index, item in enumerate(slides, 1):
+                mixed.append(item)
+                if index % frequency == 0:
+                    mixed.append(promos[(index // frequency - 1) % len(promos)])
+            mixed.extend(promos[len(slides) // frequency:])
+            slides = mixed
     return {"photos": slides}
 
 
@@ -124,33 +148,71 @@ def compose(images, layout, frame, background):
     return canvas
 
 
-def render(images, layout, frame, background):
+def render(images, layout, frame, background, branding=None):
     canvas = compose(images, layout, frame, background)
+    if branding and branding[0]:
+        data, corner, scale, opacity = branding
+        with Image.open(io.BytesIO(data), formats=["PNG"]) as logo:
+            logo = ImageOps.contain(logo, (SIZE[0]*scale//100, SIZE[1]//5), Image.Resampling.LANCZOS)
+            x = 60 if corner.endswith("left") else SIZE[0] - 60 - logo.width
+            # Leave space for the Roku caption plate in the lower left.
+            y = 60 if corner.startswith("top") else SIZE[1] - logo.height - (235 if x == 60 else 96)
+            canvas.paste(logo, (x,y), logo.getchannel("A").point(lambda v: v * opacity / 100))
     out = io.BytesIO()
     canvas.save(out, "JPEG", quality=88)
     return out.getvalue()
 
 
+def tv_image(gallery, key):
+    with closing(gallery.connect()) as db:
+        db.execute("BEGIN")
+        if not business.enabled(db):
+            row = db.execute("SELECT jpeg FROM photos WHERE id=?", (key,)).fetchone()
+            if not row:
+                raise HTTPException(404)
+            return Response(row[0], media_type="image/jpeg", headers={"Cache-Control":"private, no-store"})
+    return slide(gallery, key, "fit", "none", "blur")
+
+
 def slide(gallery, key, layout, frame, background):
     if layout not in LAYOUTS or frame not in FRAMES or background not in BACKGROUNDS:
         raise HTTPException(400)
-    if not re.fullmatch(r"[0-9a-f]{48}(?:[.][0-9a-f]{48})?",key):
+    promo = re.fullmatch(r"p[0-9a-f]{48}", key)
+    match = re.fullmatch(r"(?:b([0-9a-f]{16})_)?([0-9a-f]{48}(?:[.][0-9a-f]{48})?)",key)
+    if not (promo or match):
         raise HTTPException(404)
-    ids = key.split(".")
+    ids = [key] if promo else match[2].split(".")
+    if promo:
+        # Preserve the full promotional artwork, including text near the edges.
+        layout, frame, background = "fit", "none", "black"
     if len(ids)==2 and (layout!="pair" or ids[0]==ids[1]):
         raise HTTPException(400)
     cache_key = (str(gallery.db), key, layout, frame, background)
     # Authenticate at the route and check current membership before every cache hit.
     with _lock, closing(gallery.connect()) as db:
+        db.execute("BEGIN")
+        table = business.library(db)
+        guard = ""
+        if promo:
+            if table != "business_photos":
+                raise HTTPException(404)
+            table, guard = "promotions", " AND active=1"
+        elif table == "business_photos":
+            if match[1] != db.execute("SELECT revision FROM display_settings").fetchone()[0]:
+                raise HTTPException(404)
+        elif match[1]:
+            raise HTTPException(404)
         data = _cache.get(cache_key)
         col = "1" if data else "jpeg"
-        rows = [db.execute("SELECT "+col+" FROM photos WHERE id=?", (k,)).fetchone() for k in ids]
+        rows = [db.execute(f"SELECT {col} FROM {table} WHERE id=?{guard}", (k,)).fetchone() for k in ids]
         if not all(rows):
             raise HTTPException(404)
         if not data:
             try:
                 images = [Image.open(io.BytesIO(row[0]), formats=["JPEG"]).convert("RGB") for row in rows]
-                data = render(images, layout, frame, background)
+                branding = db.execute("SELECT logo,corner,scale,opacity FROM display_settings").fetchone() if table == "business_photos" else None
+                db.commit()
+                data = render(images, layout, frame, background, branding)
             except (ValueError, OSError):
                 raise HTTPException(422, "Unreadable image")
             _cache[cache_key] = data
