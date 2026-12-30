@@ -29,11 +29,14 @@ python release_check.py before-release-YYYYMMDD-HHMMSS --service
 ```
 
 - The comparison requires every old table layout and record, including stored JPEGs, to match. A release may add new tables. Tables without row numbers are compared in primary key order.
+- If an existing TV is playing, first try the exact check above. If it reports a difference, a second comparison with `--allow-checkins` permits only a later integer timestamp on an otherwise identical screen status row. The `advanced_checkins` count reports each such difference. Changes to screen IDs, platform labels, credentials, other data or the set of records still stop the comparison. This option cannot be used to create a snapshot.
 - The local service check reads both health routes, administrator frame status and the original gallery. It decodes all of the original household's active images and the images available to the original TV. It checks a full-size rendered slide if there is one. It avoids recording a test playback check-in.
 - When the Telnyx inventory integration is configured, add `--telnyx` to verify the profile and number discovery. This check reads provider settings. It never sends a message or changes a number.
 - Confirm both hostnames serve the expected version. Check the redirect from www, the login page, public help, static assets and the public Roku package’s destination. Confirm an unsigned request cannot access a household. Have someone at a TV verify the actual image before public use.
 
 The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.
+
+For releases with Appstore pairing, check the [privacy and moderation procedure](privacy-operations.md). Verify that private players still read their existing galleries and the Appstore application receives the channel marker. A version predating the Appstore permissions cannot enforce those permissions. Do not roll back to one with active Appstore devices.
 
 ## If a gallery is unavailable
 

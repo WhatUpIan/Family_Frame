@@ -42,7 +42,7 @@ class PublicSite(unittest.TestCase):
                      "request_id":secrets.token_hex(16)},**kw)
 
     def test_visit_all_static_paths(self):
-        pages = ("/","/personal","/business","/designer","/devices","/help","/access","/contact","/privacy","/terms","/plans")
+        pages = ("/","/personal","/business","/designer","/devices","/help","/access","/contact","/privacy","/terms","/plans","/review")
         destinations=set()
         for url in pages:
             result=self.c.get(url,headers={"Accept":"text/html","Host":"untrusted.example"})
@@ -55,6 +55,12 @@ class PublicSite(unittest.TestCase):
             self.assertNotIn(self.f.password,result.text)
             self.assertNotIn(self.f.token,result.text)
             self.assertNotIn("untrusted.example",result.text)
+            if url=="/review":
+                self.assertEqual(result.headers["x-robots-tag"],"noindex, nofollow")
+                self.assertIn("no-store",result.headers["cache-control"])
+                self.assertIn("form-action 'none'",result.headers["content-security-policy"])
+            if url in ("/terms","/contact","/privacy"):
+                self.assertIn('href="mailto:support@framelee.com"',result.text)
             if url=="/devices":
                 self.assertNotIn("In development",result.text)
                 self.assertNotIn(".apk",result.text)
@@ -68,12 +74,16 @@ class PublicSite(unittest.TestCase):
         for link in destinations:
             parts=urlsplit(link)
             self.assertNotEqual(parts.scheme,"javascript")
+            if parts.scheme=="mailto":
+                self.assertEqual(link,"mailto:support@framelee.com")
+                continue
             if parts.hostname in ("example.org",None) and parts.path:
                 self.assertLess(self.c.get(parts.path).status_code,400,link)
         sitemap=self.c.get("/sitemap.xml")
         self.assertEqual(sitemap.status_code,200)
         self.assertIn("https://example.org/business",sitemap.text)
         self.assertNotIn("/manage",sitemap.text)
+        self.assertNotIn("/review",sitemap.text)
         self.assertIn("Disallow: /manage/",self.c.get("/robots.txt").text)
         for route in ("/secret","/public_site.py","/web/header.html","/manage/inquiries.py"):
             self.assertEqual(self.c.get(route).status_code,404)

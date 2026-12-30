@@ -18,6 +18,9 @@ function removedPhotos(){
     }
   },{rootMargin:'150px'});
   function dismiss(){
+    $('blockRemoved').hidden=true;
+    $('blockRemoved').disabled=false;
+    submit.hidden=false;
     if(dialog.open)dialog.close();
     item=null;
     discard(image);
@@ -63,7 +66,12 @@ function removedPhotos(){
       image.src=URL.createObjectURL(blob);
       await image.decode();
       if(item!==current)return;
-      submit.disabled=false;
+      $('blockRemoved').hidden=!photo.can_block;
+      submit.disabled=submit.hidden=!!photo.blocked;
+      if(photo.blocked){
+        $('restoreHeading').textContent='Blocked guest';
+        $('restoreNote').textContent='This photo is out of rotation and cannot be restored while the guest is blocked.';
+      }
       $('restoreMessage').textContent='';
     }catch{
       if(item!==current)return;
@@ -76,6 +84,22 @@ function removedPhotos(){
     if(!pending)dismiss();
   });
   cancel.onclick=dismiss;
+  $('blockRemoved').onclick=async()=>{
+    if(!item || pending || $('blockRemoved').hidden || !confirm(blockNotice))return;
+    const current=item;
+    pending=submit.disabled=cancel.disabled=$('blockRemoved').disabled=true;
+    try{
+      await api('/business/review/'+current.key+'/block','POST');
+    }catch(e){
+      if(item!==current)return;
+      $('restoreMessage').textContent=e.message;
+      pending=submit.disabled=cancel.disabled=$('blockRemoved').disabled=false;
+      return;
+    }
+    if(item!==current)return;
+    dismiss();
+    try{await refresh();}catch{error(new Error('Guest blocked. Refresh to update your gallery.'));}
+  };
   submit.onclick=async()=>{
     if(!item || pending || submit.disabled)return;
     const current=item;

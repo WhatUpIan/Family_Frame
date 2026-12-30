@@ -18,9 +18,9 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import business, capacity, media
+    from . import business, capacity, media, sharing
 else:
-    import business, capacity, media
+    import business, capacity, media, sharing
 
 MAX_ALBUMS = 100
 MAX_PHOTOS = 100  # Roku requests up to 100 photos per slideshow.
@@ -72,20 +72,26 @@ def _source(db, selection):
             " JOIN personal_albums a ON a.id=i.album", (selection,), "i.position")
 
 
-def personal_rows(db, pair, full_personal=False, selection=None):
+def personal_rows(db, pair, full_personal=False, selection=None, store=False):
     if business.enabled(db):
         return []
     source, args, order = _source(db, selection)
+    if store:
+        source += " WHERE p.id IN ("+sharing.ELIGIBLE+")"
+        args = (*args,sharing.TERMS)
     col = ",substr(p.jpeg,1,2048),coalesce(m.turns,0)" if pair else ""
     limit = "" if full_personal else " LIMIT 100"
     return db.execute(f"""SELECT coalesce(m.view_id,p.id),p.sender,p.caption{col}
                           FROM {source} ORDER BY {order}{limit}""", args).fetchall()
 
 
-def allowed(db, key, selection=None):
+def allowed(db, key, selection=None, store=False):
     if business.enabled(db):
         return False
     source, args, _ = _source(db, selection)
+    if store:
+        source += " JOIN ("+sharing.ELIGIBLE+") permitted ON permitted.photo=p.id"
+        args = (*args,sharing.TERMS)
     return db.execute(f"""SELECT 1 FROM {source}
         WHERE p.id=coalesce((SELECT photo FROM personal_meta WHERE view_id=?),?)
         AND coalesce(m.view_id,p.id)=?""", (*args, key, key, key)).fetchone() is not None
@@ -126,7 +132,7 @@ class PhotoEdit(BaseModel, extra="forbid"):
     version: str | None = Field(default=None, max_length=48)
 
 
-def _edit(db, key, edits):
+def _edit(db, key, edits, agreed=False):
     changes = edits.model_dump(exclude_unset=True, exclude={"version"})
     if not changes:
         raise HTTPException(422, "Choose a change to save.")
@@ -143,6 +149,7 @@ def _edit(db, key, edits):
     turns = changes.get("turns", old_turns)
     if caption != old_caption:
         db.execute("UPDATE photos SET caption=? WHERE id=?", (caption, key))
+        sharing.edited(db,key,agreed)
     # Roku detects new content by ID. The original key still addresses the stable
     # photo in the dashboard, its saved JPEG, and all of its album memberships.
     if (caption, turns) != (old_caption, old_turns):
@@ -322,7 +329,7 @@ def _start(gallery, context):
         return _context(gallery, db)
 
 
-def _save(gallery, raw, context):
+def _save(gallery, raw, context, agreed=False):
     try:
         jpeg = media.normalize(raw)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
@@ -334,6 +341,7 @@ def _save(gallery, raw, context):
         if not capacity.available(gallery, len(jpeg)):
             raise HTTPException(507, "Storage is low. Contact your frame organizer.")
         db.execute("INSERT INTO photos VALUES(?, 'Family upload', '', ?)", (key, jpeg))
+        sharing.web(db,key,agreed)
     return {"id": key}
 
 
@@ -396,9 +404,9 @@ def mount(app, household, gallery_for):
         return {"selection": body.selection}
 
     @app.patch("/library/photos/{key}")
-    def edit(key: str, edits: PhotoEdit, context: str | None = None, home=household):
+    def edit(key: str, edits: PhotoEdit, request: Request, context: str | None = None, home=household):
         with _personal(gallery_for(home), True, context) as db:
-            return _edit(db, key, edits)
+            return _edit(db, key, edits,sharing.accepted(request))
 
     @app.put("/library/favorites")
     def favorites(body: Favorites, context: str | None = None, home=household):
@@ -448,4 +456,4 @@ def mount(app, household, gallery_for):
                         raw.extend(chunk)
             except TimeoutError:
                 raise HTTPException(408, "Upload timed out. Check your connection and try again.") from None
-            return await run_in_threadpool(_save, gallery, raw, current)
+            return await run_in_threadpool(_save, gallery, raw, current,sharing.accepted(request))

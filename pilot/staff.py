@@ -264,7 +264,7 @@ def mount(app, household, gallery_for, galleries, base, prefix):
     @app.post("/staff/review/{key}")
     def approve(request: Request, key: str, body: business.Approval):
         with session(request, write=True) as (db, _):
-            business.approve_guest(db, key, body.caption)
+            business.approve_guest(db, key, body.caption, business.sharing.accepted(request))
         return {"ok": True}
 
     @app.delete("/staff/review/{key}")

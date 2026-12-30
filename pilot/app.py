@@ -21,9 +21,11 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
+    from . import store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 else:
+    import store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 
@@ -226,6 +228,8 @@ def build(original=None, storage=None, password=None):
     @app.middleware("http")
     async def privacy(request: Request, call_next):
         response = await call_next(request)
+        if getattr(request.state,"store",False):
+            response.headers["X-Framelee-Channel"] = "amazon"
         response.headers.update({
             "Cache-Control": "private, no-store",
             "Referrer-Policy": "no-referrer",
@@ -263,10 +267,14 @@ def build(original=None, storage=None, password=None):
         hashed = digest(value)
         if original and db.execute("SELECT 1 FROM original_owner WHERE owner=?", (hashed,)).fetchone():
             return "owner", "original"
-        device = db.execute("SELECT home,id FROM devices WHERE token=?", (hashed,)).fetchone()
+        device = db.execute("""SELECT home,id,terms FROM devices LEFT JOIN store_devices
+                            ON store_devices.device=devices.id WHERE token=?""", (hashed,)).fetchone()
         if device:
             if request is not None:
                 request.state.screen = device["id"]
+                request.state.store = device["terms"] is not None
+                if not request.state.store and request.headers.get("X-Framelee-Channel")=="amazon":
+                    raise HTTPException(403)
             return "tv", device[0]
         row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed,hashed)).fetchone()
         if not row:
@@ -326,6 +334,19 @@ def build(original=None, storage=None, password=None):
     owner = require("owner")
     operator = require("admin")
     reader = require("owner", "tv")
+    store_review.mount(app, registry)
+
+    def slide_reader(request: Request):
+        # Deliberately narrower than a TV account. No profile, library,
+        # phone number, other device, read/write dashboard or messaging access.
+        if store_review.device(request, registry, digest):
+            request.state.store = True
+            return store_review.REVIEW
+        role, home = identity(request)
+        if role not in ("owner", "tv"):
+            raise HTTPException(403)
+        return home
+
     inquiries.mount(app, registry, operator)
     operations.mount(app, operator, registry, gallery_for, root, original)
 
@@ -361,6 +382,8 @@ def build(original=None, storage=None, password=None):
             if role != "owner":
                 raise HTTPException(403)
             extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home, request))
+            extra["store_screens"] = bool(db.execute("""SELECT 1 FROM store_devices AS s JOIN devices AS d
+                ON d.id=s.device WHERE d.home=? LIMIT 1""", (home,)).fetchone())
             if home == "original":
                 return dict(role=role,name="My family",number=reserved,protected=True,
                             senders=[dict(number=n,name=v) for n,v in sorted(family.items())], **extra)
@@ -574,11 +597,13 @@ def build(original=None, storage=None, password=None):
             return original_image("original", photo, request)
 
     @app.get("/slides")
-    def frames(request: Request, pair: bool = False, home=reader):
+    def frames(request: Request, pair: bool = False, home=Depends(slide_reader)):
+        if home is store_review.REVIEW:
+            return store_review.listing()
         gallery = gallery_for(home)
         screen = getattr(request.state, "screen", None)
         displays.check_in(gallery,screen,request)
-        result = slides.listing(gallery, pair, screen=screen)
+        result = slides.listing(gallery, pair, screen=screen, store=getattr(request.state,"store",False))
         with registry() as db:
             inherited = pairing.style(db,home)
         with closing(gallery.connect()) as db:
@@ -586,20 +611,25 @@ def build(original=None, storage=None, password=None):
         return result
 
     @app.get("/slide/{photo}")
-    def view(photo: str, request: Request, layout: str="smart", frame: str="none", bg: str="blur", home=reader):
-        return slides.slide(gallery_for(home), photo, layout, frame, bg, screen=getattr(request.state,"screen",None))
+    def view(photo: str, request: Request, layout: str="smart", frame: str="none", bg: str="blur", home=Depends(slide_reader)):
+        if home is store_review.REVIEW:
+            return store_review.sample(photo)
+        return slides.slide(gallery_for(home), photo, layout, frame, bg, screen=getattr(request.state,"screen",None),
+                            store=getattr(request.state,"store",False))
 
     @app.get("/feed")
     def feed(request: Request, home=reader, user=Depends(identity)):
         if user[0] == "tv":
             displays.check_in(gallery_for(home),request.state.screen,request)
-            return slides.listing(gallery_for(home), False, full_personal=True, screen=request.state.screen)
+            return slides.listing(gallery_for(home), False, full_personal=True, screen=request.state.screen,
+                                  store=getattr(request.state,"store",False))
         return collection(home,request)
 
     @app.get("/image/{photo}")
     def image(photo: str, request: Request, home=reader, user=Depends(identity)):
         if user[0] == "tv":
-            return slides.tv_image(gallery_for(home), photo, screen=request.state.screen)
+            return slides.tv_image(gallery_for(home), photo, screen=request.state.screen,
+                                   store=getattr(request.state,"store",False))
         return original_image(home, photo, request)
 
     def tables(db):
@@ -632,6 +662,13 @@ def build(original=None, storage=None, password=None):
                 f"SELECT id,sender,caption FROM {trash} ORDER BY rowid DESC")] if trash else []
             if details:
                 lifetime = business.expiry_hours(db) if trash == "business_removed" else None
+                if trash == "business_removed":
+                    known = dict(db.execute("""SELECT m.photo,b.author IS NOT NULL FROM store_media m
+                        LEFT JOIN guest_blocks b ON b.author=m.author JOIN business_removed r ON r.id=m.photo
+                        WHERE m.author IS NOT NULL"""))
+                    for photo in photos:
+                        key = photo["id"]
+                        photo.update(can_block=key in known and not known[key], blocked=bool(known.get(key)))
                 return dict(photos=photos,lifetime=lifetime)
             return photos
 
@@ -659,6 +696,8 @@ def build(original=None, storage=None, password=None):
             photos, trash = tables(db)
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (trash,)).fetchone():
                 raise HTTPException(404)
+            if trash=="business_removed" and business.sharing.quarantined(db,photo):
+                raise HTTPException(409,"This guest was blocked. Their photos cannot be restored.")
             if not db.execute(f"INSERT INTO {photos} SELECT * FROM {trash} WHERE id=?", (photo,)).rowcount:
                 raise HTTPException(404)
             if not db.execute(f"DELETE FROM {trash} WHERE id=?", (photo,)).rowcount:

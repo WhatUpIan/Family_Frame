@@ -256,6 +256,25 @@ function frameStudio(){
       if(handled && current===generation)$('queueStatus').textContent='Someone already reviewed this photo. '+$('queueStatus').textContent;
     }
     card.append(inspect,label,approve,reject);
+    if(!$('storeChoices').hidden){
+      card.append(node('p',item.store_allowed?'Sender agreed to Appstore sharing. Check your own sharing choice before approving.':
+        'No Appstore permission. Approval is for existing screens only.','hint'));
+    }
+    if(item.can_block){
+      const block=button('Block guest',async()=>{
+        if(card.dataset.busy || !confirm(blockNotice))return;
+        const current=generation;
+        approve.disabled=reject.disabled=true;
+        try{
+          await api(path+'/block','POST');
+          if(generation===current)await refresh();
+        }finally{
+          approve.disabled=!picture.naturalWidth;
+          reject.disabled=false;
+        }
+      });
+      card.append(block);
+    }
     $('requests').append(card);
     cards.set(item.id,{card,picture});
   }

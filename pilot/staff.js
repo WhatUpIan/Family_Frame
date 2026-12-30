@@ -27,6 +27,7 @@
     ++check;
     clearTimeout(timer);
     session=null;
+    $('staffTerms').checked=false;
     if($('inspect').open)$('inspect').close();
     $('reviewPhoto').removeAttribute('src');
     observer.disconnect();
@@ -52,6 +53,7 @@
   }
   async function api(path,method='GET',body,binary=false){
     const headers={'X-Frame':'review','Content-Type':'application/json'};
+    if(method==='POST' && path.startsWith('review/') && $('staffTerms').checked)headers['X-Framelee-Terms']='2026-12';
     if(session)headers['X-Review-Context']=session.context;
     const current=generation;
     const response=await fetch('./'+path,{method,headers,cache:'no-store',body:JSON.stringify(body)});

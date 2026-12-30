@@ -18,9 +18,9 @@ from pydantic import BaseModel, Field, StrictInt, ValidationError, model_validat
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import capacity
+    from . import capacity, sharing
 else:
-    import capacity
+    import capacity, sharing
 
 EDITION = "3.1"
 Mode = Literal["personal", "business"]
@@ -63,6 +63,7 @@ def setup(db):
             BEGIN DELETE FROM guest_expiry WHERE id=OLD.id; END;
     """)
     staff.setup(db)
+    sharing.setup(db)
     # Optional health counters are separate from the original inbox format.
     # An older installation can keep processing if these tables are unavailable.
     with suppress(sqlite3.Error):
@@ -164,11 +165,19 @@ def enqueue(gallery, payload, sender):
                  if (part.get("content_type") or "image/").startswith("image/")]
     except (ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(400)
-    if not parts:
+    command = caption.upper()
+    if not parts and command not in (sharing.AGREE,sharing.WITHDRAW):
         return
     with closing(gallery.connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         guest = enabled(db)
+        tag = sharing.author(db,payload,guest)
+        denied = guest and sharing.blocked(db,tag)
+        if not parts:
+            sharing.command(db,payload,tag,command,allowed=not denied and (guest or bool(sender)))
+            return
+        if denied:
+            return
         if guest:
             if len(payload["to"]) != 1 or not accepting(gallery):
                 return
@@ -187,6 +196,7 @@ def enqueue(gallery, payload, sender):
                                 (payload["id"], part, *values))
             if result.rowcount:
                 added += 1
+                sharing.queued(db,result.lastrowid,tag,guest)
                 with suppress(sqlite3.Error):
                     db.execute("INSERT OR IGNORE INTO intake_times VALUES(?,?)",
                                (result.lastrowid, received))
@@ -262,6 +272,7 @@ def complete(gallery, jpeg, sender, caption, job=None, guest=False):
                 return
             if db.execute("DELETE FROM guest_jobs WHERE job=?", (job,)).rowcount:
                 db.execute("INSERT INTO review_queue VALUES(?,?,?)", (key, caption, jpeg))
+                sharing.complete(db,job,key)
                 record_outcome(db, job, guest)
         else:
             if job is not None and not db.execute(
@@ -271,6 +282,7 @@ def complete(gallery, jpeg, sender, caption, job=None, guest=False):
                 return
             db.execute("INSERT INTO photos VALUES(?,?,?,?)", (key, sender, caption, jpeg))
             if job is not None:
+                sharing.complete(db,job,key)
                 record_outcome(db, job, guest)
 
 
@@ -280,6 +292,7 @@ def retry(gallery, job, attempts, guest):
             sql = ("DELETE FROM guest_jobs WHERE job=?" if guest else
                    "UPDATE inbox SET url=NULL,sender=NULL,caption=NULL WHERE rowid=? AND url IS NOT NULL")
             if db.execute(sql, (job,)).rowcount:
+                db.execute("DELETE FROM store_jobs WHERE job=?", (job,))
                 record_outcome(db, job, guest, failed=True)
         else:
             table = "guest_jobs" if guest else "inbox"
@@ -413,8 +426,10 @@ def promotion_active(db, key):
 
 
 def pending_guests(db):
-    return [dict(id=k, caption=c) for k,c in db.execute(
-        "SELECT id,caption FROM review_queue ORDER BY rowid")]
+    return [dict(id=k, caption=c, can_block=bool(known), store_allowed=bool(agreed))
+            for k,c,known,agreed in db.execute(f"""SELECT q.id,q.caption,s.author IS NOT NULL,
+                q.id IN ({sharing.ELIGIBLE}) FROM review_queue q
+                LEFT JOIN store_media s ON s.photo=q.id ORDER BY q.rowid""", (sharing.TERMS,))]
 
 
 def pending_jpeg(db, key):
@@ -424,7 +439,7 @@ def pending_jpeg(db, key):
     return Response(row[0], media_type="image/jpeg")
 
 
-def approve_guest(db, key, caption):
+def approve_guest(db, key, caption, agreed=False):
     """Caller holds a write transaction and checked the current Business role."""
     caption = " ".join(caption.split())
     if not db.execute("""INSERT INTO business_photos
@@ -432,6 +447,7 @@ def approve_guest(db, key, caption):
                       (caption, key)).rowcount:
         raise HTTPException(404)
     start_lifetime(db, key, expiry_hours(db))
+    sharing.edited(db,key,agreed)
     db.execute("DELETE FROM review_queue WHERE id=?", (key,))
     record_usage(db, approved=1)
 
@@ -439,6 +455,7 @@ def approve_guest(db, key, caption):
 def reject_guest(db, key):
     if not db.execute("DELETE FROM review_queue WHERE id=?", (key,)).rowcount:
         raise HTTPException(404)
+    db.execute("DELETE FROM store_media WHERE photo=?", (key,))
     record_usage(db, rejected=1)
 
 
@@ -560,12 +577,14 @@ def mount(app, household, gallery_for, frame_number=None):
         data = await upload(request, logo=True)
         with studio(home, True, len(data)) as db:
             db.execute("UPDATE display_settings SET logo=?,revision=?", (data, secrets.token_hex(8)))
+            sharing.web(db,"logo",sharing.accepted(request))
         return {"ok": True}
 
     @app.delete("/business/logo")
     def remove_logo(home=household):
         with studio(home, True) as db:
             db.execute("UPDATE display_settings SET logo=NULL,revision=?", (secrets.token_hex(8),))
+            sharing.web(db,"logo",False)
         return {"ok": True}
 
     @app.get("/business/review/{key}")
@@ -574,9 +593,15 @@ def mount(app, household, gallery_for, frame_number=None):
             return pending_jpeg(db, key)
 
     @app.post("/business/review/{key}")
-    def approve(key: str, body: Approval, home=household):
+    def approve(key: str, body: Approval, request: Request, home=household):
         with studio(home, True) as db:
-            approve_guest(db, key, body.caption)
+            approve_guest(db, key, body.caption,sharing.accepted(request))
+        return {"ok": True}
+
+    @app.post("/business/review/{key}/block")
+    def block(key: str, home=household):
+        with studio(home, True) as db:
+            sharing.block_guest(db,key)
         return {"ok": True}
 
     @app.delete("/business/review/{key}")
@@ -602,6 +627,7 @@ def mount(app, household, gallery_for, frame_number=None):
                 raise HTTPException(409, "Remove a slide before adding more. Each frame holds 12.")
             # Publish atomically so a scheduled upload never appears outside its window.
             db.execute("INSERT INTO promotions VALUES(?,?,?,?)", (key, title, active, data))
+            sharing.web(db,key,sharing.accepted(request))
             if plan:
                 save_schedule(db, key, plan)
         return {"id": key}
@@ -630,5 +656,6 @@ def mount(app, household, gallery_for, frame_number=None):
             check_timing(db, key, version)
             if not db.execute("DELETE FROM promotions WHERE id=?", (key,)).rowcount:
                 raise HTTPException(404)
+            sharing.web(db,key,False)
             save_schedule(db, key, None)
         return {"ok": True}

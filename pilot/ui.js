@@ -1,4 +1,14 @@
 const $ = id => document.getElementById(id);
+const storeTerms='2026-12';
+const blockNotice='Block this guest on this Business frame? This discards their pending photos, moves their published photos to Removed photos and prevents new submissions from this number. Contact support to undo the block.';
+function resetStorePair(){
+  $('storePair').hidden=true;
+  $('storePairAgree').checked=$('storePairAgree').required=false;
+}
+function showStoreChoices(on){
+  $('storeChoices').hidden=$('storeText').hidden=!on;
+  if(!on)$('storeShare').checked=false;
+}
 let loginMode='family', profile={}, admin = false, mine = false, operator = false;
 let pendingHome=null, pendingRequest=null, requestId=crypto.randomUUID(), inviteText='';
 let activation=/^#invite=([A-Za-z0-9_-]{43})$/.exec(location.hash);
@@ -44,6 +54,10 @@ async function api(path, method='GET', data, binary=false) {
   const headers={'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'};
   if(profile.context) headers['X-Frame-Context']=profile.context;
   if(frameMode) headers['X-Frame-Mode']=frameMode;
+  const contribution = (method==='POST' && /^\/(library\/upload|business\/promotions|business\/review\/[0-9a-f]{48})(\?|$)/.test(path))
+    || (method==='PUT' && path==='/business/logo')
+    || (method==='PATCH' && path.startsWith('/library/photos/'));
+  if(contribution && !$('storeChoices').hidden && $('storeShare').checked)headers['X-Framelee-Terms']=storeTerms;
   const result = await fetch("."+path, {method,headers,body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
@@ -142,6 +156,8 @@ $('installNow').onclick=async()=>{
 };
 let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
 function clearFrame(){
+  resetStorePair();
+  showStoreChoices(false);
   ++refreshRun;
   $('phoneShortcut').hidden=true;
   galleryMark='';
@@ -295,6 +311,11 @@ async function renderPortal(run,keep){
   }
   if(run!==refreshRun)return;
   const nextKey=[a.role,a.number,a.mode].join('/');
+  if(nextKey!==frameKey){
+    resetStorePair();
+    showStoreChoices(false);
+  }
+  showStoreChoices(a.role==='owner' && a.store_screens);
   if(frameKey && nextKey!==frameKey){
     removed.clear();
     operations.reset();
@@ -704,11 +725,24 @@ async function household(a,run){
 }
 $('mine').onclick=action(async()=>{mine=true;$('add').reset();await refresh()});
 $('organize').onclick=action(async()=>{mine=false;$('add').reset();await refresh()});
+$('digits').addEventListener('input',resetStorePair);
 $('pairForm').onsubmit=action(async()=>{
   const code=$('digits').value.replace(/ /g,'');
   const name=$('deviceName').value.trim();
   if(!confirm('Does your own TV show '+code+'? Confirm to share this gallery with '+name+'.'))return;
-  await api('/pair/approve','POST',{code,name,mode:frameMode});
+  const terms=!$('storePair').hidden && $('storePairAgree').checked?storeTerms:undefined;
+  try{
+    await api('/pair/approve','POST',{code,name,mode:frameMode,terms});
+  }catch(e){
+    if(e.status!==428)throw e;
+    $('storePair').hidden=false;
+    $('storePairAgree').required=true;
+    $('pairStatus').textContent=e.message;
+    $('storePairAgree').focus();
+    return;
+  }
+  if(terms)showStoreChoices(true);
+  resetStorePair();
   $('digits').value='';
   $('pairStatus').textContent='Approved. Your TV should start in a few seconds.';
   setTimeout(()=>displays.check(),4500);

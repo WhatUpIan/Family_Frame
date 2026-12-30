@@ -13,9 +13,9 @@ from fastapi import HTTPException, Response
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
-    from . import business, library, displays
+    from . import business, library, displays, sharing
 else:
-    import business, library, displays
+    import business, library, displays, sharing
 
 SIZE = (1920, 1080)
 FRAMES = ("none", "white", "oak", "walnut", "gold", "instant", "holiday")
@@ -57,7 +57,7 @@ def check_mode(db, expected_mode):
         raise HTTPException(409, "Frame mode changed. Open a fresh preview.")
 
 
-def listing(gallery, pair, full_personal=False, screen=None, expected_mode=None):
+def listing(gallery, pair, full_personal=False, screen=None, expected_mode=None, store=False):
     # Normalized JPEG headers fit in the prefix. Avoid loading full photos on polls.
     col = ",substr(jpeg,1,2048)" if pair else ""
     with closing(gallery.connect()) as db:
@@ -70,15 +70,21 @@ def listing(gallery, pair, full_personal=False, screen=None, expected_mode=None)
             return {"blanked":True, "photos":[dict(id=BLACK_KEY,sender="",caption="")]}
         table = business.library(db)
         if table == "photos":
-            rows = library.personal_rows(db, pair, full_personal, selection)
+            rows = library.personal_rows(db, pair, full_personal, selection, store)
         else:
             where, args = business.guest_filter()
+            if store:
+                where += " AND id IN ("+sharing.ELIGIBLE+")"
+                args = (*args,sharing.TERMS)
             rows = db.execute(f"SELECT id,sender,caption{col} FROM {table} WHERE {where} ORDER BY rowid DESC LIMIT 100", args).fetchall()
             revision, frequency = db.execute("SELECT revision,frequency FROM display_settings").fetchone()
-            promos = [dict(id=k, sender="Promotion", caption="") for k in business.active_promotions(db)]
+            promos = [dict(id=k, sender="Promotion", caption="") for k in business.active_promotions(db)
+                      if not store or sharing.allows(db,k)]
     slides, pending = [], None
     for row in rows:
         photo, sender, caption = row[:3]
+        if store and table=="photos":
+            sender = "Family"
         tall = pair and portrait(row[3], len(row)>4 and bool(row[4] % 2))
         if tall and pending is not None:
             pending["id"] += "." + photo
@@ -189,20 +195,20 @@ def blank(key):
     return Response(blank_jpeg(),media_type="image/jpeg",headers={"Cache-Control":"private, no-store"})
 
 
-def tv_image(gallery, key, screen=None):
+def tv_image(gallery, key, screen=None, store=False):
     with closing(gallery.connect()) as db:
         db.execute("BEGIN")
         blanked, selection = displays.policy(db,screen)
         if blanked:
             return blank(key)
         if not business.enabled(db):
-            if not library.allowed(db, key, selection):
+            if not library.allowed(db, key, selection, store):
                 raise HTTPException(404)
             return Response(library.image(db, key), media_type="image/jpeg", headers={"Cache-Control":"private, no-store"})
-    return slide(gallery, key, "fit", "none", "blur", screen=screen)
+    return slide(gallery, key, "fit", "none", "blur", screen=screen, store=store)
 
 
-def slide(gallery, key, layout, frame, background, screen=None, expected_mode=None):
+def slide(gallery, key, layout, frame, background, screen=None, expected_mode=None, store=False):
     if layout not in LAYOUTS or frame not in FRAMES or background not in BACKGROUNDS:
         raise HTTPException(400)
     promo = re.fullmatch(r"p[0-9a-f]{48}", key)
@@ -215,7 +221,7 @@ def slide(gallery, key, layout, frame, background, screen=None, expected_mode=No
         layout, frame, background = "fit", "none", "black"
     if len(ids)==2 and (layout!="pair" or ids[0]==ids[1]):
         raise HTTPException(400)
-    cache_key = (str(gallery.db), key, layout, frame, background)
+    cache_key = (str(gallery.db), key, layout, frame, background, store)
     # Authenticate at the route and check current membership before every cache hit.
     with _lock, closing(gallery.connect()) as db:
         db.execute("BEGIN")
@@ -236,10 +242,12 @@ def slide(gallery, key, layout, frame, background, screen=None, expected_mode=No
                 raise HTTPException(404)
         elif match[1]:
             raise HTTPException(404)
+        if store and table != "photos" and not all(sharing.allows(db,k) for k in ids):
+            raise HTTPException(404)
         data = _cache.get(cache_key)
         col = "1" if data else "jpeg"
         if table == "photos":
-            if not all(library.allowed(db, k, selection) for k in ids):
+            if not all(library.allowed(db, k, selection, store) for k in ids):
                 raise HTTPException(404)
             if not data:
                 rows = [(library.image(db, k),) for k in ids]
@@ -250,7 +258,9 @@ def slide(gallery, key, layout, frame, background, screen=None, expected_mode=No
         if not data:
             try:
                 images = [Image.open(io.BytesIO(row[0]), formats=["JPEG"]).convert("RGB") for row in rows]
-                branding = db.execute("SELECT logo,corner,scale,opacity FROM display_settings").fetchone() if table == "business_photos" else None
+                branding = None
+                if table == "business_photos" and (not store or sharing.allows(db,"logo")):
+                    branding = db.execute("SELECT logo,corner,scale,opacity FROM display_settings").fetchone()
                 db.commit()
                 data = render(images, layout, frame, background, branding)
             except (ValueError, OSError):

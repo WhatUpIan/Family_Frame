@@ -24,6 +24,7 @@ PAGES = {
     "contact": ("Contact support · Framelee",
                 "Send a question about setup, your account, your gallery or privacy to the Framelee team."),
     "privacy": ("Privacy at Framelee", "How Framelee handles photos, messages, account information and support requests."),
+    "review": ("Pair a review screen · Framelee", "Display sample pictures using a temporary reviewer login."),
     "terms": ("Framelee pilot terms", "Guidelines for participating in the Framelee pilot and sharing photos responsibly."),
     "plans": ("Personal or Business? · Framelee", "Compare Framelee Personal and Business features and learn about early access."),
 }
@@ -50,6 +51,11 @@ def page(slug, origin):
     for key,value in fields.items():
         html = html.replace("{{"+key+"}}",escape(value,quote=True))
     headers = dict(HEADERS)
+    if slug=="review":
+        headers["Cache-Control"] = "private, no-store"
+        headers["X-Robots-Tag"] = "noindex, nofollow"
+        headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace(
+            "form-action 'self'", "form-action 'none'")
     if slug=="designer":
         # The public editor can render and download local artwork, never publish.
         headers["Content-Security-Policy"] = HEADERS["Content-Security-Policy"].replace(
@@ -79,7 +85,7 @@ def mount(app,origin):
 
     @app.get("/sitemap.xml")
     def sitemap():
-        urls = "".join(f"<url><loc>{origin}/{slug}</loc></url>" for slug in PAGES) if origin else ""
+        urls = "".join(f"<url><loc>{origin}/{slug}</loc></url>" for slug in PAGES if slug!="review") if origin else ""
         return Response('<?xml version="1.0" encoding="UTF-8"?>\n'
                         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls+'</urlset>',
                         media_type="application/xml",headers=HEADERS)

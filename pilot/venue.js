@@ -132,8 +132,14 @@ function frameVenue({loadAsset,objectURL,release,refreshPromos,updateQueue,notic
     ctx.imageSmoothingEnabled=true;
     write('Or text',1310,50,650);
     write(phone(number),1423,112,850);
-    write('Attach a photo. No account needed.',1520,53,650);
-    write('We review every photo before it goes on screen.',1615,44);
+    if($('storeChoices').hidden){
+      write('Attach a photo. No account needed.',1520,53,650);
+      write('We review every photo before it goes on screen.',1615,44);
+    }else{
+      write('Read framelee.com/terms and text FRAMELEE AGREE.',1513,40,750);
+      write('Then send a photo for review. Text FRAMELEE OFF',1570,40);
+      write('to withdraw from Amazon Appstore screens.',1620,40);
+    }
     write('Only share photos you have permission to show.',1678,44);
     write('Message and data rates may apply.',1754,38,500,'#625e59');
     $('guestThumb').getContext('2d').drawImage(canvas,0,0,360,540);

@@ -232,18 +232,20 @@ def mount(app, household, registry, gallery_for, slides):
         return {"ok": True}
 
     def chosen(home, screen):
+        store = False
         if screen:
             with registry() as users:
                 check_screen(users,home,screen)
-        return gallery_for(home)
+                store = bool(users.execute("SELECT 1 FROM store_devices WHERE device=?", (screen,)).fetchone())
+        return gallery_for(home), store
 
     @app.get("/displays/preview")
     def preview(screen: str="", pair: bool=False, mode: str="", home=household):
-        gallery = chosen(home,screen)
-        return slides.listing(gallery, pair, screen=screen, expected_mode=mode)
+        gallery, store = chosen(home,screen)
+        return slides.listing(gallery, pair, screen=screen, expected_mode=mode, store=store)
 
     @app.get("/displays/preview/{key}")
     def preview_image(key: str, screen: str="", layout: str="smart", frame: str="none",
                       bg: str="blur", mode: str="", home=household):
-        gallery = chosen(home,screen)
-        return slides.slide(gallery, key, layout, frame, bg, screen=screen, expected_mode=mode)
+        gallery, store = chosen(home,screen)
+        return slides.slide(gallery, key, layout, frame, bg, screen=screen, expected_mode=mode, store=store)

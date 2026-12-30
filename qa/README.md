@@ -27,10 +27,13 @@ python -B qa/web_smoke.py
 
 ## What the test checks
 
+- Open privacy and reporting guidance on a phone-sized page, switch topics without losing text, and confirm a fictional deletion request creates a local support ticket. The test household still signs in afterwards.
+- Pair an isolated sample viewer and confirm that only three demo images are listed.
 - Switch between the public Personal and Business demos and approve a sample.
 - Preview a sample in the public slide designer and download the original 1080p slide while editing the next one.
 - Sign in as a household owner, upload a local JPEG, edit its caption, download it and update a sender.
 - Pair one simulated TV, open the mobile preview and check the TV feed.
+- Connect a separate Appstore TV, accept the rules, check that the gallery starts empty, then verify a new opted-in upload appears.
 - Switch to Business, confirm the Personal library and previous TV slide are inaccessible, then review and approve a guest submission.
 - Switch back to Personal, confirm a second Business tab waits for explicit reopening, verify the family slideshow returns and sign out.
 

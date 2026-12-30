@@ -71,6 +71,12 @@
     <button id="addPhotos" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span id="addAction">Add photos</span></button>
   </div>
 </div>
+<aside class="panel pad" id="storeChoices" hidden>
+  <strong>Sharing on Amazon Appstore TVs</strong>
+  <p class="hint">Only new contributions with permission appear on these TVs. Earlier photos stay on your existing screens. Review the <a href="{{site}}/terms" target="_blank" rel="noopener">content rules</a> and <a href="{{site}}/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>
+  <label class="check"><input type="checkbox" id="storeShare" autocomplete="off">I accept the rules for new uploads, approvals and caption changes in this tab.</label>
+  <p class="hint">To share by text, read the rules and text <strong>FRAMELEE AGREE</strong> to this frame before sending photos. Text <strong>FRAMELEE OFF</strong> to stop sharing on Appstore TVs. Guest photos also need approval.</p>
+</aside>
 {{displays}}
 <dialog id="sendPhoto" aria-labelledby="sendTitle">
   <button class="plain" id="closeSend" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -82,6 +88,7 @@
   <button class="plain" id="savePhotoContact">Save frame contact</button>
   <p class="hint" role="status" id="copyStatus"></p>
   <p id="sendHint" class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
+  <p id="storeText" class="hint" hidden>For Amazon Appstore TVs, read the <a href="{{site}}/terms" target="_blank" rel="noopener">content rules</a> and send <strong>FRAMELEE AGREE</strong> as a separate text first. Send <strong>FRAMELEE OFF</strong> to withdraw.</p>
 </dialog>
 <dialog id="senderEditor" aria-labelledby="senderHeading">
   <button type="button" id="closeSender" class="plain">Done</button>
@@ -180,6 +187,7 @@
     <p id="restoreMessage" role="status"></p>
     <div class="dialogButtons">
       <button id="cancelRestore" class="plain" autofocus>Cancel</button>
+      <button id="blockRemoved" class="plain" hidden>Block guest</button>
       <button id="confirmRestore" disabled>Restore photo</button>
     </div>
   </dialog>
@@ -255,6 +263,10 @@
 <form id="pairForm">
 <label>8-digit TV code<input id="digits" inputmode="numeric" autocomplete="off" placeholder="0000 0000" pattern="[0-9]{4} ?[0-9]{4}" required></label>
 <label>TV name<input id="deviceName" value="Living room" required maxlength="40"></label>
+<div id="storePair" hidden>
+  <p>Amazon Appstore screens show only new photos and slides shared with permission. Check your TV code again before connecting.</p>
+  <label class="check"><input type="checkbox" autocomplete="off" id="storePairAgree"><span>I accept the <a href="{{site}}/terms" target="_blank" rel="noopener">content rules</a> and have read the <a href="{{site}}/privacy" target="_blank" rel="noopener">privacy policy</a>.</span></label>
+</div>
 <button>Connect TV</button></form>
 <p id="pairStatus" role="status"></p>
 <a href="{{portal}}/tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
@@ -298,6 +310,7 @@
   <button id="phoneShortcut" aria-haspopup="dialog" class="plain" hidden>Save Framelee to your phone</button>
   <a href="{{site}}/help">Help center</a>
   <a href="{{site}}/contact">Contact support</a>
+  <a href="{{site}}/contact?topic=privacy">Report abuse or request deletion</a>
   <a href="{{site}}/privacy">Privacy</a>
   <a href="{{site}}/terms">Pilot terms</a>
 </nav>

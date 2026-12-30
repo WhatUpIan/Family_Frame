@@ -1,0 +1,24 @@
+<section class="wrap requestPage">
+  <div>
+    <p class="kicker">Fire TV · App review</p>
+    <h1>Pair a <span class="orange">sample screen.</span></h1>
+    <p>Open Framelee on Fire TV and choose the pairing option. Enter the eight digits on the TV here. The code expires after ten minutes.</p>
+    <p>This temporary login shows three sample photos for up to 24 hours. It can’t access family galleries, change photos or send messages.</p>
+    <p><a href="{{site}}/contact?topic=privacy">Report content or request data deletion</a></p>
+  </div>
+  <div class="requestPanel">
+    <noscript><p>Turn on JavaScript to connect a review screen.</p></noscript>
+    <form id="sampleReview" method="post" autocomplete="off" hidden>
+      <label>Reviewer login<input name="login" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="48"></label>
+      <label>Access code<input name="access" type="password" autocomplete="off" maxlength="96" required></label>
+      <label>TV pairing code<input name="code" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" required></label>
+      <label class="sampleCheck"><input type="checkbox" name="agree" required><span>I accept the <a target="_blank" rel="noopener" href="{{site}}/terms">content rules and terms</a> and have read the <a target="_blank" rel="noopener" href="{{site}}/privacy">privacy policy</a>.</span></label>
+      <p id="sampleError" role="alert" hidden></p>
+      <button type="submit">Pair sample screen</button>
+    </form>
+    <div id="sampleDone" tabindex="-1" role="status" hidden>
+      <h2>Check your TV</h2>
+      <p>The sample slideshow will start in a few seconds. You can close this page.</p>
+    </div>
+  </div>
+</section>

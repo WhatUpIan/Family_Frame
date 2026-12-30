@@ -4,6 +4,12 @@
     <label>Your name<input name="name" required autocomplete="name" maxlength="70"></label>
     <label>Email for replies<input name="email" required type="email" autocomplete="email" maxlength="254"></label>
     <label><span id="topicLabel">I’m interested in</span><select name="topic" id="inquiryTopic" required></select></label>
+    <div id="privacyGuide" role="note" aria-label="Privacy and reporting" hidden>
+      <p>To <strong>delete your account</strong>, ask us to remove it and its associated data.</p>
+      <p>To <strong>keep your account</strong>, tell us which data to remove.</p>
+      <p>To <strong>report abuse</strong>, describe the photo, caption or sender. Include when and where you saw it.</p>
+      <p>Support reviews each request and may need to verify your identity. Sending this form won’t delete anything automatically.</p>
+    </div>
     <label><span id="messageLabel">Tell us about your setup (optional)</span>
       <textarea name="message" id="inquiryText" rows="4" maxlength="1200"></textarea></label>
     <label class="leaveEmpty" aria-hidden="true">Leave empty<input name="company_site" tabindex="-1" autocomplete="off" maxlength="256"></label>

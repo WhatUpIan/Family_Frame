@@ -162,6 +162,94 @@ def design_slide(page, origin):
     expect(page.locator("#artSave")).to_be_enabled()
 
 
+def privacy_support(page, origin):
+    """A mobile privacy request should create a support ticket and nothing else."""
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.goto(origin + "/contact?topic=privacy")
+    topic = page.locator("#inquiryTopic")
+    message = page.locator("#inquiryText")
+    expect(topic).to_have_value("privacy")
+    guide = page.get_by_role("note", name="Privacy and reporting")
+    expect(guide).to_be_visible(timeout=1500)
+    expect(message).to_have_attribute("aria-describedby", guide.get_attribute("id"))
+    expect(message).to_have_accessible_name("Your request or report", timeout=1500)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    sample = "Please delete my test account and its associated data."
+    message.fill(sample)
+    topic.select_option("tv")
+    expect(guide).to_be_hidden()
+    expect(message).to_have_accessible_name("Your question")
+    assert message.get_attribute("aria-describedby") is None
+    topic.select_option("privacy")
+    expect(guide).to_be_visible()
+    expect(message).to_have_value(sample)
+    page.locator('#inquiry input[name="name"]').fill("Sample reviewer")
+    page.locator('#inquiry input[name="email"]').fill("review@example.org")
+    page.locator('#inquiry input[name="consent"]').check()
+    with page.expect_response(origin + "/manage/inquiries") as ticket:
+        page.locator("#submitInquiry").click()
+    assert ticket.value.status == 202
+    body = ticket.value.request.post_data_json
+    assert (body["kind"], body["topic"], body["message"]) == ("support", "privacy", sample)
+    expect(page.locator("#reference")).to_contain_text(ticket.value.json()["reference"])
+    assert not page.context.cookies()
+    page.goto(origin + "/access?topic=privacy")
+    expect(page.locator("#inquiry")).to_be_visible()
+    expect(guide).to_be_hidden()
+    expect(topic).to_have_value("personal")
+    page.set_viewport_size({"width": 1280, "height": 720})
+
+
+def review_screen(page, api):
+    import hashlib
+    import sqlite3
+    from contextlib import closing
+    from pilot import store_review
+    access = secrets.token_urlsafe(32)
+    db_path = Path(os.environ["FRAME_DIR"]) / "households-v2" / "pilot.sqlite"
+    with closing(sqlite3.connect(db_path)) as db, db:
+        store_review.provision(db,hashlib.sha256(access.encode()).hexdigest(),1)
+    ch = api.post("/manage/pair/start",headers={"X-Framelee-Channel":"amazon"}).raise_for_status().json()
+    page.goto(str(api.base_url).rstrip("/") + "/review")
+    page.locator("#sampleReview input[name=login]").fill("amazon-review")
+    page.locator("#sampleReview input[name=access]").fill(access)
+    page.locator("#sampleReview input[name=code]").fill(ch["code"])
+    page.locator("#sampleReview input[name=agree]").check()
+    page.locator("#sampleReview button").click()
+    expect(page.locator("#sampleDone")).to_be_visible()
+    assert not page.locator("#sampleReview input[name=access]").input_value()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    token = api.post("/manage/pair/poll",headers=bearer(ch["secret"])).raise_for_status().json()["token"]
+    assert len(api.get("/manage/slides",headers=bearer(token)).raise_for_status().json()["photos"]) == 3
+
+
+def store_permissions(page,api):
+    ch = api.post("/manage/pair/start",headers={"X-Framelee-Channel":"amazon"}).raise_for_status().json()
+    page.locator("#tvTab").click()
+    page.locator("#digits").fill(ch["code"])
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#pairForm button").click()
+    check = page.locator("#storePairAgree")
+    expect(check).to_be_visible()
+    expect(check).not_to_be_checked()
+    check.check()
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#pairForm button").click()
+    expect(page.locator("#pairStatus")).to_contain_text("Approved")
+    token = api.post("/manage/pair/poll",headers=bearer(ch["secret"])).raise_for_status().json()["token"]
+    def available():
+        return api.get("/manage/slides",headers=bearer(token)).raise_for_status().json()["photos"]
+    assert not available()
+    page.locator("#photosTab").click()
+    expect(page.locator("#storeShare")).not_to_be_checked()
+    page.locator("#storeShare").check()
+    page.locator("#addPhotos").click()
+    page.locator("#photoFiles").set_input_files(BRAND / "friends.jpg")
+    page.locator("#viewUploads").click()
+    assert len(available()) == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def exercise(page, api, owner, key, gallery):
     origin = str(api.base_url).rstrip("/")
     errors = []
@@ -174,6 +262,8 @@ def exercise(page, api, owner, key, gallery):
             route.abort()
 
     def check_response(response):
+        if response.status == 428 and response.url == origin + "/manage/pair/approve":
+            return  # The store's additional consent step.
         if response.status == 401 and response.url == origin + "/manage/profile":
             return  # Expected before sign-in and after sign-out.
         if response.status >= 400:
@@ -183,6 +273,8 @@ def exercise(page, api, owner, key, gallery):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("response", check_response)
     page.set_default_timeout(10_000)
+    privacy_support(page, origin)
+    review_screen(page, api)
     page.goto(origin + "/")
     page.locator("#demoBusiness").click()
     page.locator("#approveDemo").click()
@@ -246,6 +338,7 @@ def exercise(page, api, owner, key, gallery):
     assert slides() == [family], "The original Personal slideshow did not return"
     page.locator("#photosTab").click()
     expect(page.locator("#photoCaption")).to_have_text("Family sample")
+    store_permissions(page,api)
     with page.expect_response(origin + "/manage/profile") as logged_out:
         page.locator("#exit").click()
     assert logged_out.value.status == 401, "Session remained active after sign-out"
@@ -271,4 +364,4 @@ if __name__ == "__main__":
                 exercise(browser.new_context(service_workers="block").new_page(), *fixture)
         finally:
             browser.close()
-    print("PASS: public demo and designer, Personal photos, senders, TV pairing and preview, Business review, sign out")
+    print("PASS: privacy support, isolated review, public demo and designer, Personal photos, senders, TV pairing and preview, Business review, Appstore consent, sign out")

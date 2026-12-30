@@ -51,6 +51,33 @@ class ReleaseCheck(unittest.TestCase):
         with self.assertRaises(check.Mismatch):
             check.compare(self.root,self.label)
 
+    def test_checkin_option_only_accepts_later_times_for_identical_screens(self):
+        with closing(self.f.g.connect()) as db, db:
+            db.execute("INSERT INTO screen_seen VALUES('paired',100,'Fire TV')")
+        label = self.label + "-active"
+        check.create(self.root, label)
+        with closing(self.f.g.connect()) as db, db:
+            db.execute("UPDATE screen_seen SET seen=200")
+        with self.assertRaises(check.Mismatch):
+            check.compare(self.root, label)
+        self.assertEqual(check.compare(self.root, label, allow_checkins=True)["advanced_checkins"], 1)
+        for sql in ("UPDATE screen_seen SET seen=99",
+                    "UPDATE screen_seen SET platform='TV'",
+                    "UPDATE screen_seen SET id='changed'",
+                    "INSERT INTO screen_seen VALUES('new',200,'Roku')",
+                    "DELETE FROM screen_seen",
+                    "UPDATE photos SET caption='different' WHERE rowid=2"):
+            with self.subTest(sql=sql), closing(self.f.g.connect()) as db:
+                db.execute("BEGIN")
+                db.execute(sql)
+                db.commit()
+                with self.assertRaises(check.Mismatch):
+                    check.compare(self.root, label, allow_checkins=True)
+                if "photos" not in sql:
+                    db.execute("DELETE FROM screen_seen")
+                    db.execute("INSERT INTO screen_seen VALUES('paired',200,'Fire TV')")
+                    db.commit()
+
     def test_cli_reports_only_aggregates_and_stops_on_lost_account(self):
         def invoke(ok):
             r = subprocess.run([sys.executable, "-B", "release_check.py", self.label], env=dict(os.environ),

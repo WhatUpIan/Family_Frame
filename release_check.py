@@ -86,7 +86,7 @@ def ordered_rows(db, table, layout):
     return db.execute('SELECT rowid,* FROM "'+table+'" ORDER BY rowid')
 
 
-def compare(root, label):
+def compare(root, label, *, allow_checkins=False):
     """Additive tables are allowed. Compare all previous records including blobs and row order."""
     saved = location(root,label)
     require(not saved.is_symlink() and (saved/"complete").is_file(), "Missing or incomplete snapshot.")
@@ -94,7 +94,7 @@ def compare(root, label):
     require(sources==set(_inventory(root)), "Database inventory changed.")
     require(_token(root/"tv-token")==_token(saved/"tv-token"), "Original TV credential changed.")
     counts = Counter()
-    added = total = 0
+    added = total = advanced = 0
     for file in sorted(sources - {"tv-token"}):
         with closing(readonly(saved/file)) as old, closing(readonly(root/file)) as live:
             baseline, current = tables(old,file), tables(live,file)
@@ -110,8 +110,17 @@ def compare(root, label):
                 layout = old.execute(schema).fetchall()
                 require(layout==live.execute(schema).fetchall(),
                         "An existing table layout changed.")
+                checkins = (allow_checkins and file != REGISTRY and table == "screen_seen"
+                            and [col[1] for col in layout] == ["id","seen","platform"])
                 for before, after in zip_longest(ordered_rows(old,table,layout),ordered_rows(live,table,layout)):
-                    require(before==after,"Existing records changed. Check for normal activity before taking action.")
+                    if before != after:
+                        # Keep rowid, screen ID and platform exact. New, removed
+                        # or reordered rows must still stop this comparison.
+                        require(checkins and before and after and len(before)==len(after)==4
+                                and before[:2]==after[:2] and before[3]==after[3]
+                                and type(before[2]) is type(after[2]) is int and before[2]<after[2],
+                                "Existing records changed. Check for normal activity before taking action.")
+                        advanced += 1
                     counts[table] += 1
     require(counts["homes"]+3==len(sources), "Registered household count does not match the volume.")
     return dict(databases=len(sources)-1, previous_tables=total, new_tables=added,
@@ -119,7 +128,7 @@ def compare(root, label):
                 photos=counts["photos"]+counts["business_photos"],
                 removed=counts["removed"]+counts["business_removed"],
                 pending=counts["review_queue"], accounts=counts["accounts"], sessions=counts["sessions"],
-                pairings=counts["devices"], original_tv=True)
+                pairings=counts["devices"], original_tv=True, advanced_checkins=advanced)
 
 
 def service(client, root, households, verify_messaging=False):
@@ -170,14 +179,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", help="A before-* folder inside FRAME_DIR")
     parser.add_argument("--create",action="store_true",help="Create and verify a new local snapshot")
+    parser.add_argument("--allow-checkins",action="store_true",
+                        help="On recheck, count newer timestamps for identical existing screens")
     parser.add_argument("--service",action="store_true",help="Check the running local service and original TV images")
     parser.add_argument("--telnyx",action="store_true",help="Also verify configured messaging inventory (read only)")
     args = parser.parse_args()
     if args.telnyx and not args.service:
         parser.error("--telnyx requires --service")
+    if args.create and args.allow_checkins:
+        parser.error("--create always requires an exact match")
     try:
         root = Path(os.environ["FRAME_DIR"]).resolve(strict=True)
-        result = create(root,args.snapshot) if args.create else compare(root,args.snapshot)
+        result = create(root,args.snapshot) if args.create else compare(root,args.snapshot,allow_checkins=args.allow_checkins)
         if args.service:
             port = int(os.environ.get("PORT","8787"))
             require(0<port<65536,"Unexpected service port.")

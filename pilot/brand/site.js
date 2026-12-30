@@ -2,6 +2,41 @@
   'use strict';
   const byId=id=>document.getElementById(id);
   const page=document.body.dataset.page;
+  if(page==='review'){
+    const form=byId('sampleReview'),error=byId('sampleError'),done=byId('sampleDone');
+    form.hidden=false;
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=form.querySelector('button');
+      if(button.disabled)return;
+      button.disabled=true;
+      error.hidden=true;
+      const body=Object.fromEntries(new FormData(form));
+      body.agree=form.elements.agree.checked;
+      form.elements.access.value='';
+      try{
+        const response=await fetch('/manage/review/pair',{
+          method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+          headers:{'Content-Type':'application/json','X-Frame':'website'},
+          body:JSON.stringify(body)
+        });
+        if(response.ok && (await response.json()).ok){
+          form.reset();
+          form.hidden=true;
+          done.hidden=false;
+          done.focus();
+          return;
+        }
+        error.textContent=response.status===409?'Check the TV for a new Fire TV test code.':
+          response.status===429?'Wait a minute, then try again.':'Check your reviewer login and access code.';
+      }catch{
+        error.textContent='Couldn’t connect. Check your TV before trying again.';
+      }finally{
+        button.disabled=false;
+        error.hidden=form.hidden;
+      }
+    });
+  }
   const menu=document.querySelector('.menu');
   const nav=byId('mainNav');
   const compact=window.matchMedia('(max-width: 53rem)');
@@ -237,8 +272,19 @@
     const submit=byId('submitInquiry');
     if(!access){
       byId('topicLabel').textContent='What can we help with?';
-      byId('messageLabel').textContent='Your question';
-      byId('inquiryText').required=true;
+      const message=byId('inquiryText');
+      message.required=true;
+      const guide=byId('privacyGuide');
+      function showPrivacyGuide(){
+        const privacy=select.value==='privacy';
+        byId('messageLabel').textContent=privacy?'Your request or report':'Your question';
+        if(!guide)return;
+        guide.hidden=!privacy;
+        if(!privacy)message.removeAttribute('aria-describedby');
+        else message.setAttribute('aria-describedby',guide.id);
+      }
+      select.addEventListener('change',showPrivacyGuide);
+      showPrivacyGuide();
       submit.textContent='Send request';
     }
     const initial=submit.textContent;
@@ -271,7 +317,7 @@
         }
         byId('receipt').textContent=access?
           'Your request is on the invitation list. We’ll use the email you provided for any follow-up.':
-          'Your question is in our support inbox. Keep this reference handy for any follow-up.';
+          'Your request is in our support inbox. Keep this reference handy for any follow-up.';
         byId('reference').textContent='Reference · '+result.reference;
         form.reset();
         form.hidden=true;
