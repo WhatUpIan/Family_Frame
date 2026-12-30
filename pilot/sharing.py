@@ -10,9 +10,11 @@ TERMS = "2026-12"
 FAMILY_TERMS = "family-v1"
 AGREE = "FRAMELEE AGREE"
 WITHDRAW = "FRAMELEE OFF"
+OPTOUTS = "CREATE TABLE IF NOT EXISTS family_optouts(author TEXT PRIMARY KEY, recorded INTEGER NOT NULL)"
 
 
 def setup(db):
+    db.execute(OPTOUTS)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS store_salt(id INTEGER PRIMARY KEY CHECK(id=1), salt BLOB NOT NULL);
         INSERT OR IGNORE INTO store_salt VALUES(1,randomblob(32));
@@ -32,8 +34,29 @@ def setup(db):
             terms TEXT NOT NULL, decision TEXT NOT NULL CHECK(decision IN ('share','withdraw','decline','review')),
             recorded INTEGER NOT NULL, revision TEXT NOT NULL, author TEXT);
         CREATE INDEX IF NOT EXISTS family_decisions_author ON family_decisions(author);
-        CREATE TABLE IF NOT EXISTS family_optouts(author TEXT PRIMARY KEY, recorded INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS family_revisions(photo TEXT PRIMARY KEY, revision TEXT NOT NULL);
+
+        -- Include removed Personal photos and pending downloads. Guest jobs
+        -- never use inbox.url, and guest media has its own moderation tables.
+        CREATE VIEW IF NOT EXISTS family_ticket_sources AS
+            SELECT m.author,m.ticket FROM store_media m WHERE m.author IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM review_queue WHERE id=m.photo)
+                AND NOT EXISTS (SELECT 1 FROM business_photos WHERE id=m.photo)
+                AND NOT EXISTS (SELECT 1 FROM business_removed WHERE id=m.photo)
+            UNION ALL
+            SELECT j.author,j.ticket FROM store_jobs j JOIN inbox i ON i.rowid=j.job
+                WHERE j.author IS NOT NULL AND i.url IS NOT NULL;
+
+        -- 4.0 OFF deletes the receipt without knowing about family sharing.
+        -- Protect linked ticketless items even through a code-only rollback.
+        CREATE TRIGGER IF NOT EXISTS family_receipt_removed AFTER DELETE ON store_authors
+        WHEN EXISTS (SELECT 1 FROM family_ticket_sources WHERE author=OLD.author)
+          OR EXISTS (SELECT 1 FROM family_decisions WHERE author=OLD.author)
+        BEGIN
+            INSERT OR REPLACE INTO family_optouts VALUES(OLD.author,strftime('%s','now'));
+            UPDATE family_decisions SET decision='withdraw',recorded=strftime('%s','now'),
+                revision=lower(hex(randomblob(16))) WHERE decision='share' AND author=OLD.author;
+        END;
 
         -- Deleting and restoring a photo can reuse both its key and its rowid.
         -- Advance its review revision even if there was no grant to invalidate.
@@ -55,6 +78,24 @@ def setup(db):
                 AND EXISTS (SELECT 1 FROM family_decisions WHERE photo=OLD.id);
         END;
     """)
+    # Preserve only proven withdrawals before a failed download or erasure
+    # can destroy its last evidence. No grants or old records are changed.
+    retain_withdrawals(db)
+
+
+def retain_withdrawals(db, *, author=None, removed_photo=None):
+    if removed_photo is not None:
+        # Verified support also processes pre-upgrade copies without the view.
+        db.execute(OPTOUTS)
+        source, args = "SELECT author,ticket FROM store_media WHERE photo=?", (removed_photo,)
+    elif author is not None:
+        source, args = "SELECT author,ticket FROM family_ticket_sources WHERE author=?", (author,)
+    else:
+        source, args = "SELECT author,ticket FROM family_ticket_sources", ()
+    db.execute(f"""INSERT OR IGNORE INTO family_optouts
+        SELECT s.author,? FROM ({source}) s LEFT JOIN store_authors a ON a.author=s.author
+        WHERE s.author IS NOT NULL AND s.ticket IS NOT NULL AND s.ticket IS NOT a.ticket""",
+        (int(time.time()), *args))
 
 
 def accepted(request):
@@ -103,13 +144,7 @@ def command(db, payload, tag, text, allowed, *, guest):
 def queued(db, job, tag, guest):
     receipt = db.execute("SELECT ticket FROM store_authors WHERE author=? AND terms=?", (tag,TERMS)).fetchone()
     if tag and not guest and not receipt:
-        # A pre-upgrade OFF leaves only the old, invalid ticket as evidence.
-        # Carry that protection forward for a new private message from the
-        # same keyed source, even if the older photo is later erased.
-        db.execute("""INSERT OR IGNORE INTO family_optouts SELECT ?,? WHERE EXISTS (
-            SELECT 1 FROM store_media sm LEFT JOIN store_authors sa ON sm.author=sa.author
-            WHERE sm.author=? AND sm.ticket IS NOT NULL AND sm.ticket IS NOT sa.ticket)""",
-            (tag,int(time.time()),tag))
+        retain_withdrawals(db, author=tag)
     # Retain the keyed source of new Personal messages even without a grant.
     # Old rows with only a display name are deliberately left unattributed.
     if tag:

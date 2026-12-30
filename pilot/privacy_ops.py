@@ -13,7 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from backup_tool import BackupError, REGISTRY, _directory, _manifest, _publish_restore, _snapshot
-from pilot import accounts, pairing
+from pilot import accounts, pairing, sharing
 
 
 class Refused(ValueError):
@@ -70,6 +70,8 @@ def remove_photo(gallery, photo):
         require(len(trash)==1)
         for table in ("photos","business_photos","review_queue"):
             require(not db.execute("SELECT 1 FROM "+table+" WHERE id=?", (photo,)).fetchone())
+        if trash[0] == "removed":
+            sharing.retain_withdrawals(db, removed_photo=photo)
         db.execute("DELETE FROM "+trash[0]+" WHERE id=?", (photo,))
         db.execute("DELETE FROM personal_members WHERE photo=?",(photo,))
         db.execute("DELETE FROM personal_meta WHERE photo=?",(photo,))

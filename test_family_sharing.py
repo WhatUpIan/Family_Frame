@@ -243,6 +243,86 @@ class FamilySharing(unittest.TestCase):
         self.assertTrue(self.f.g.process())
         self.assertEqual([p["caption"] for p in self.photos(self.store.pair())], ["New grant"])
 
+    def upgrade_with_pending_withdrawal(self):
+        from pilot.media import setup_gallery
+        self.store.text("FRAMELEE AGREE")
+        self.store.text("Pending at upgrade", True)
+        with closing(self.f.g.connect()) as db, db:
+            # Only the old queue ticket survives on this synthetic 4.0 volume.
+            db.execute("DELETE FROM store_authors")
+            db.execute("DELETE FROM family_optouts")
+            job = db.execute("SELECT job FROM store_jobs").fetchone()[0]
+        before = self.f.rows(self.f.root)
+        setup_gallery(self.f.g.db, existing=True)
+        setup_gallery(self.f.g.db, existing=True)
+        self.assertEqual(self.f.rows(self.f.root), before)
+        self.assertFalse(self.family()["agreed"])
+        return job
+
+    def test_upgrade_with_pending_withdrawn_ticket_protects_next_private_message(self):
+        self.upgrade_with_pending_withdrawal()
+        self.store.text("New private photo", True)
+        self.assertTrue(self.f.g.process())
+        self.assertTrue(self.f.g.process())
+        page = self.agree()
+        for p in page["photos"][:2]:
+            self.req("/family/decide", "POST", status=403, json=self.choice(page, p["id"]))
+
+    def test_failed_legacy_job_cannot_erase_the_only_withdrawal_evidence(self):
+        from pilot import business
+        job = self.upgrade_with_pending_withdrawal()
+        business.retry(self.f.g, job, 4, False)
+        self.assertFalse(self.f.g.process())
+        self.store.text("After failure", True)
+        self.assertTrue(self.f.g.process())
+        page = self.agree()
+        self.req("/family/decide", "POST", status=403, json=self.choice(page, page["photos"][0]["id"]))
+
+    def test_verified_erasure_keeps_legacy_withdrawal_for_next_private_message(self):
+        from pilot import media, sharing
+        from pilot.privacy_ops import remove_photo
+        owner = bearer(self.req("/homes", "POST", json=dict(name="A", number=self.f.other)).json()["code"])
+        home = self.req("/account").json()["homes"][1]["id"]
+        gallery = media.Gallery(self.f.root/"households-v2"/home, existing=True)
+        key = self.upload(owner)
+        self.req("/image/"+key, "DELETE", owner)
+        payload = {"id":"after-erasure", "from":{"phone_number":self.f.sender},
+                   "to":[{"phone_number":self.f.other}], "media":[{"url":"https://media.telnyx.com/example.jpg"}]}
+        with closing(gallery.connect()) as db, db:
+            tag = sharing.author(db, payload, False)
+            db.execute("INSERT INTO store_media VALUES(?,?,'invalid','2026-12',1)", (key,tag))
+            # A verified 4.0 copy can be processed before its first upgrade.
+            db.execute("DROP VIEW IF EXISTS family_ticket_sources")
+            db.execute("DROP TABLE family_optouts")
+        remove_photo(gallery.db, key)
+        with closing(gallery.connect()) as db:
+            self.assertIsNone(db.execute("SELECT photo FROM store_media WHERE photo=?", (key,)).fetchone())
+        media.setup_gallery(gallery.db, existing=True)
+        gallery.queue(payload, "Approved sender")
+        with patch.object(media, "fetch", return_value=self.store.jpg):
+            self.assertTrue(gallery.process())
+        page = self.agree(owner)
+        self.req("/family/decide", "POST", owner, 403, json=self.choice(page, page["photos"][0]["id"]))
+
+    def test_legacy_writer_off_hides_ticketless_family_photo_after_reupgrade(self):
+        from pilot.media import setup_gallery
+        tv = self.store.pair()
+        self.store.text("Initially private", True)
+        self.assertTrue(self.f.g.process())
+        page = self.agree()
+        key = page["photos"][0]["id"]
+        self.req("/family/decide", "POST", json=self.choice(page, key))
+        self.assertEqual([p["id"] for p in self.photos(tv)], [key])
+        self.store.text("FRAMELEE AGREE")
+        with closing(self.f.g.connect()) as db, db:
+            # 4.0 OFF removes the known author receipt and records no other tag.
+            self.assertEqual(db.execute("DELETE FROM store_authors").rowcount, 1)
+        setup_gallery(self.f.g.db, existing=True)
+        self.assertEqual(self.photos(tv), [])
+        self.store.text("FRAMELEE AGREE")
+        self.assertEqual(self.photos(tv), [])
+        self.req("/family/decide", "POST", status=403, json=self.choice(self.family(), key))
+
     def test_owner_registration_and_restart_keep_agreement_but_old_server_reset_does_not(self):
         portal = {"X-Frame":"portal"}
         code = self.req("/homes", "POST", json=dict(name="A", number=self.f.other)).json()["code"]
