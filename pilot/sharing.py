@@ -7,6 +7,7 @@ import time
 from fastapi import HTTPException
 
 TERMS = "2026-12"
+FAMILY_TERMS = "family-v1"
 AGREE = "FRAMELEE AGREE"
 WITHDRAW = "FRAMELEE OFF"
 
@@ -23,6 +24,36 @@ def setup(db):
             photo TEXT PRIMARY KEY, author TEXT, ticket TEXT, terms TEXT NOT NULL, recorded INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS store_media_author ON store_media(author);
         CREATE TABLE IF NOT EXISTS guest_blocks(author TEXT PRIMARY KEY, blocked INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS family_agreements(
+            actor TEXT NOT NULL, terms TEXT NOT NULL, accepted INTEGER NOT NULL,
+            PRIMARY KEY(actor,terms));
+        CREATE TABLE IF NOT EXISTS family_decisions(
+            photo TEXT PRIMARY KEY, actor TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','member')),
+            terms TEXT NOT NULL, decision TEXT NOT NULL CHECK(decision IN ('share','withdraw','decline','review')),
+            recorded INTEGER NOT NULL, revision TEXT NOT NULL, author TEXT);
+        CREATE INDEX IF NOT EXISTS family_decisions_author ON family_decisions(author);
+        CREATE TABLE IF NOT EXISTS family_optouts(author TEXT PRIMARY KEY, recorded INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS family_revisions(photo TEXT PRIMARY KEY, revision TEXT NOT NULL);
+
+        -- Deleting and restoring a photo can reuse both its key and its rowid.
+        -- Advance its review revision even if there was no grant to invalidate.
+        CREATE TRIGGER IF NOT EXISTS family_removed AFTER DELETE ON photos
+        BEGIN
+            INSERT OR REPLACE INTO family_revisions VALUES(OLD.id,lower(hex(randomblob(16))));
+            UPDATE family_decisions SET decision='review',revision=lower(hex(randomblob(16)))
+                WHERE photo=OLD.id AND decision='share';
+            UPDATE store_media SET terms='' WHERE photo=OLD.id
+                AND EXISTS (SELECT 1 FROM family_decisions WHERE photo=OLD.id);
+        END;
+        CREATE TRIGGER IF NOT EXISTS family_caption AFTER UPDATE OF caption ON photos
+        WHEN OLD.caption IS NOT NEW.caption
+        BEGIN
+            INSERT OR REPLACE INTO family_revisions VALUES(OLD.id,lower(hex(randomblob(16))));
+            UPDATE family_decisions SET decision='review',revision=lower(hex(randomblob(16)))
+                WHERE photo=OLD.id AND decision='share';
+            UPDATE store_media SET terms='' WHERE photo=OLD.id
+                AND EXISTS (SELECT 1 FROM family_decisions WHERE photo=OLD.id);
+        END;
     """)
 
 
@@ -44,7 +75,7 @@ def blocked(db, tag):
     return bool(tag and db.execute("SELECT 1 FROM guest_blocks WHERE author=?", (tag,)).fetchone())
 
 
-def command(db, payload, tag, text, allowed):
+def command(db, payload, tag, text, allowed, *, guest):
     if not tag or text not in (AGREE, WITHDRAW) or payload.get("media") or len(payload["to"])!=1:
         return
     now = int(time.time())
@@ -56,6 +87,13 @@ def command(db, payload, tag, text, allowed):
     if text == WITHDRAW:
         # A later agreement issues a fresh ticket and cannot unhide earlier media.
         db.execute("DELETE FROM store_authors WHERE author=?", (tag,))
+        if not guest:
+            # Keep this tombstone for private messages without a legacy ticket,
+            # including any queued at the time of withdrawal.
+            db.execute("INSERT OR REPLACE INTO family_optouts VALUES(?,?)", (tag,now))
+            db.execute("""UPDATE family_decisions SET decision='withdraw',recorded=?,
+                revision=lower(hex(randomblob(16))) WHERE decision='share' AND
+                (author=? OR photo IN (SELECT photo FROM store_media WHERE author=?))""", (now,tag,tag))
     elif allowed:
         db.execute("""INSERT INTO store_authors VALUES(?,?,?,?)
             ON CONFLICT(author) DO UPDATE SET ticket=excluded.ticket,terms=excluded.terms,accepted=excluded.accepted
@@ -64,13 +102,24 @@ def command(db, payload, tag, text, allowed):
 
 def queued(db, job, tag, guest):
     receipt = db.execute("SELECT ticket FROM store_authors WHERE author=? AND terms=?", (tag,TERMS)).fetchone()
-    if receipt or (guest and tag):
+    if tag and not guest and not receipt:
+        # A pre-upgrade OFF leaves only the old, invalid ticket as evidence.
+        # Carry that protection forward for a new private message from the
+        # same keyed source, even if the older photo is later erased.
+        db.execute("""INSERT OR IGNORE INTO family_optouts SELECT ?,? WHERE EXISTS (
+            SELECT 1 FROM store_media sm LEFT JOIN store_authors sa ON sm.author=sa.author
+            WHERE sm.author=? AND sm.ticket IS NOT NULL AND sm.ticket IS NOT sa.ticket)""",
+            (tag,int(time.time()),tag))
+    # Retain the keyed source of new Personal messages even without a grant.
+    # Old rows with only a display name are deliberately left unattributed.
+    if tag:
         db.execute("INSERT INTO store_jobs VALUES(?,?,?)", (job,tag,receipt[0] if receipt else None))
 
 
-def complete(db, job, photo):
-    db.execute("""INSERT INTO store_media SELECT ?,author,ticket,?,? FROM store_jobs WHERE job=?""",
-               (photo,TERMS,int(time.time()),job))
+def complete(db, job, photo, *, guest):
+    db.execute("""INSERT INTO store_media SELECT ?,author,ticket,
+               CASE WHEN ticket IS NOT NULL OR ? THEN ? ELSE '' END,? FROM store_jobs WHERE job=?""",
+               (photo,guest,TERMS,int(time.time()),job))
     db.execute("DELETE FROM store_jobs WHERE job=?", (job,))
 
 
@@ -86,10 +135,25 @@ def edited(db, key, agreed):
         db.execute("UPDATE store_media SET terms='' WHERE photo=?", (key,))
 
 
-# Apply before sorting and LIMIT, including for rotated Personal photos. Neither
-# cached renders nor direct image requests are an alternate route to old photos.
-ELIGIBLE = """SELECT sm.photo FROM store_media sm LEFT JOIN store_authors sa ON sa.author=sm.author
-              WHERE sm.terms=? AND (sm.author IS NULL OR (sa.terms=sm.terms AND sa.ticket=sm.ticket))"""
+# A missing or replaced sender ticket is evidence of a prior withdrawal even
+# on an older volume without family_optouts. Never infer this from names.
+PROTECTED = """SELECT sm.photo FROM store_media sm LEFT JOIN store_authors sa ON sa.author=sm.author
+               WHERE sm.author IS NOT NULL AND
+               ((sm.ticket IS NOT NULL AND sm.ticket IS NOT sa.ticket) OR
+                (sm.ticket IS NULL AND sm.author IN (SELECT author FROM family_optouts)))"""
+
+# A family decision supersedes the Amazon-only receipt, even when it expires.
+# New store channels must use only FAMILY_ELIGIBLE. Today's Amazon clients
+# also retain their existing scoped grants, including Business assets.
+AMAZON_ELIGIBLE = """SELECT sm.photo FROM store_media sm LEFT JOIN store_authors sa ON sa.author=sm.author
+                     WHERE sm.terms=? AND (sm.author IS NULL OR (sa.terms=sm.terms AND sa.ticket=sm.ticket))
+                     AND NOT EXISTS (SELECT 1 FROM family_decisions d WHERE d.photo=sm.photo)"""
+FAMILY_ELIGIBLE = f"""SELECT d.photo FROM family_decisions d JOIN photos p ON p.id=d.photo
+                      JOIN family_agreements a ON a.actor=d.actor AND a.terms=d.terms
+                      WHERE d.terms='{FAMILY_TERMS}' AND d.decision='share'
+                      AND NOT EXISTS (SELECT 1 FROM display_settings WHERE mode='business')
+                      AND d.photo NOT IN ({PROTECTED})"""
+ELIGIBLE = AMAZON_ELIGIBLE + " UNION ALL " + FAMILY_ELIGIBLE
 
 
 def allows(db, key):

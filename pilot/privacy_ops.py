@@ -55,6 +55,8 @@ def remove_account(db, home, email):
     # Older snapshots predate plans. New ones cascade only this home's grant history.
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='household_plans'").fetchone():
         require(db.execute("DELETE FROM household_plans WHERE home=?", (home,)).rowcount == 1)
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='family_owner_epochs'").fetchone():
+        db.execute("DELETE FROM family_owner_epochs WHERE home=?", (home,))
     for table in ("styles","senders","invitations","invite_requests"):
         db.execute("DELETE FROM "+table+" WHERE home=?",(home,))
     require(db.execute("DELETE FROM homes WHERE id=?",(home,)).rowcount==1)
@@ -72,6 +74,9 @@ def remove_photo(gallery, photo):
         db.execute("DELETE FROM personal_members WHERE photo=?",(photo,))
         db.execute("DELETE FROM personal_meta WHERE photo=?",(photo,))
         db.execute("DELETE FROM store_media WHERE photo=?",(photo,))
+        for table in ("family_decisions", "family_revisions"):
+            if table in existing:
+                db.execute("DELETE FROM "+table+" WHERE photo=?", (photo,))
         db.execute("DELETE FROM guest_expiry WHERE id=?",(photo,))
 
 

@@ -18,9 +18,9 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import business, capacity, media, sharing
+    from . import business, capacity, family_sharing, media, sharing
 else:
-    import business, capacity, media, sharing
+    import business, capacity, family_sharing, media, sharing
 
 MAX_ALBUMS = 100
 MAX_PHOTOS = 100  # Roku requests up to 100 photos per slideshow.
@@ -329,23 +329,32 @@ def _start(gallery, context):
         return _context(gallery, db)
 
 
-def _save(gallery, raw, context, agreed=False):
+def _save(gallery, raw, context, agreed=False, family=None):
     try:
         jpeg = media.normalize(raw)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise HTTPException(400, "Choose a readable JPEG, PNG or WebP. Try a smaller photo.") from None
     key = secrets.token_hex(24)
-    with _personal(gallery, True, context) as db:
+    def insert(db):
         if _used(db) + len(jpeg) > _limit():
             raise HTTPException(507, "This frame has reached its upload limit. Contact your frame organizer.")
         if not capacity.available(gallery, len(jpeg)):
             raise HTTPException(507, "Storage is low. Contact your frame organizer.")
         db.execute("INSERT INTO photos VALUES(?, 'Family upload', '', ?)", (key, jpeg))
         sharing.web(db,key,agreed)
+    if family is None:
+        with _personal(gallery, True, context) as db:
+            insert(db)
+    else:
+        with family as page:
+            if context != _context(gallery, page.db):
+                raise HTTPException(409, "Gallery mode changed. Refresh to continue.")
+            insert(page.db)
+            family_sharing.record(page.db, key, page.actor, "owner", "share")
     return {"id": key}
 
 
-def mount(app, household, gallery_for):
+def mount(app, household, gallery_for, family_owner):
     # Only read one bounded request body and decode one photo at a time.
     # The portal runs as a single ASGI worker. Keep slow clients off the DB lock.
     uploading = asyncio.Lock()
@@ -445,6 +454,15 @@ def mount(app, household, gallery_for):
     @app.post("/library/upload")
     async def upload(request: Request, context: str | None = None, home=household):
         gallery = gallery_for(home)
+        family = None
+        headers = request.headers
+        if any(h in headers for h in ("X-Framelee-Family", "X-Framelee-Family-Context", "X-Framelee-Permission")):
+            family_sharing.check_version(headers.get("X-Framelee-Family"))
+            if headers.get("X-Framelee-Permission") != "true" or sharing.accepted(request):
+                raise HTTPException(403, family_sharing.PERMISSION)
+            if not context:
+                raise HTTPException(409, "Refresh the library before sharing an upload.")
+            family = family_owner(request, write=True, expected=headers.get("X-Framelee-Family-Context"))
         async with uploading:
             current = await run_in_threadpool(_start, gallery, context)
             raw = bytearray()
@@ -456,4 +474,4 @@ def mount(app, household, gallery_for):
                         raw.extend(chunk)
             except TimeoutError:
                 raise HTTPException(408, "Upload timed out. Check your connection and try again.") from None
-            return await run_in_threadpool(_save, gallery, raw, current,sharing.accepted(request))
+            return await run_in_threadpool(_save, gallery, raw, current,sharing.accepted(request),family)

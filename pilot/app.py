@@ -21,11 +21,11 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import plans, store_review
+    from . import family_sharing, plans, store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 else:
-    import plans, store_review
+    import family_sharing, plans, store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 
@@ -127,6 +127,7 @@ def build(original=None, storage=None, password=None):
         """)
         pairing.setup(db)
         accounts.setup(db, admin)
+        family_sharing.setup_registry(db)
         invites.setup(db)
         inquiries.setup(db)
         if original:
@@ -332,7 +333,8 @@ def build(original=None, storage=None, password=None):
             return "business" if business.enabled(db) else "personal"
 
     household = Depends(family_id)
-    library.mount(app, household, gallery_for)
+    family_owner = family_sharing.mount(app, registry, identify, family_id, gallery_for, original)
+    library.mount(app, household, gallery_for, family_owner)
     business.mount(app, household, gallery_for, frame_number)
     staff.mount(app, household, gallery_for,
                 lambda: list(galleries.values()) + ([original] if original else []), base, prefix)

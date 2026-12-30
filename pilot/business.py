@@ -174,7 +174,7 @@ def enqueue(gallery, payload, sender):
         tag = sharing.author(db,payload,guest)
         denied = guest and sharing.blocked(db,tag)
         if not parts:
-            sharing.command(db,payload,tag,command,allowed=not denied and (guest or bool(sender)))
+            sharing.command(db,payload,tag,command,allowed=not denied and (guest or bool(sender)),guest=guest)
             return
         if denied:
             return
@@ -272,7 +272,7 @@ def complete(gallery, jpeg, sender, caption, job=None, guest=False):
                 return
             if db.execute("DELETE FROM guest_jobs WHERE job=?", (job,)).rowcount:
                 db.execute("INSERT INTO review_queue VALUES(?,?,?)", (key, caption, jpeg))
-                sharing.complete(db,job,key)
+                sharing.complete(db,job,key,guest=True)
                 record_outcome(db, job, guest)
         else:
             if job is not None and not db.execute(
@@ -282,7 +282,7 @@ def complete(gallery, jpeg, sender, caption, job=None, guest=False):
                 return
             db.execute("INSERT INTO photos VALUES(?,?,?,?)", (key, sender, caption, jpeg))
             if job is not None:
-                sharing.complete(db,job,key)
+                sharing.complete(db,job,key,guest=False)
                 record_outcome(db, job, guest)
 
 
