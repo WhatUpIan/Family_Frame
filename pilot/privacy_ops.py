@@ -76,7 +76,10 @@ def remove_photo(gallery, photo):
         db.execute("DELETE FROM personal_members WHERE photo=?",(photo,))
         db.execute("DELETE FROM personal_meta WHERE photo=?",(photo,))
         db.execute("DELETE FROM store_media WHERE photo=?",(photo,))
-        for table in ("family_decisions", "family_revisions"):
+        if "family_review_items" in existing:
+            db.execute("DELETE FROM family_reviews WHERE id IN (SELECT review FROM family_review_items WHERE photo=?)",
+                       (photo,))
+        for table in ("family_decisions", "family_revisions", "family_sources"):
             if table in existing:
                 db.execute("DELETE FROM "+table+" WHERE photo=?", (photo,))
         db.execute("DELETE FROM guest_expiry WHERE id=?",(photo,))

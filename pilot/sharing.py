@@ -35,6 +35,44 @@ def setup(db):
             recorded INTEGER NOT NULL, revision TEXT NOT NULL, author TEXT);
         CREATE INDEX IF NOT EXISTS family_decisions_author ON family_decisions(author);
         CREATE TABLE IF NOT EXISTS family_revisions(photo TEXT PRIMARY KEY, revision TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS family_reviews(
+            id TEXT PRIMARY KEY, role TEXT NOT NULL, context TEXT NOT NULL,
+            member TEXT NOT NULL, author TEXT NOT NULL, confirm_number INTEGER NOT NULL,
+            token TEXT UNIQUE, session TEXT UNIQUE, code TEXT, attempts INTEGER NOT NULL,
+            deadline INTEGER NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS family_review_items(
+            photo TEXT PRIMARY KEY, review TEXT NOT NULL, revision TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS family_review_selection ON family_review_items(review);
+        CREATE TRIGGER IF NOT EXISTS family_release AFTER DELETE ON family_reviews
+        BEGIN
+            DELETE FROM family_review_items WHERE review=OLD.id;
+        END;
+        CREATE TABLE IF NOT EXISTS family_future(
+            author TEXT PRIMARY KEY, member TEXT NOT NULL, role TEXT NOT NULL, context TEXT NOT NULL,
+            terms TEXT NOT NULL, revision TEXT NOT NULL, recorded INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS family_jobs(job INTEGER PRIMARY KEY, member TEXT NOT NULL, grant_id TEXT);
+        CREATE TABLE IF NOT EXISTS family_sources(photo TEXT PRIMARY KEY, member TEXT NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS family_job_done AFTER DELETE ON store_jobs
+        BEGIN
+            DELETE FROM family_jobs WHERE job=OLD.job;
+        END;
+
+        -- A linked OFF voids pending handoffs, future intake and previous
+        -- decisions, including a fresh member selection after an older OFF.
+        CREATE TRIGGER IF NOT EXISTS family_stop AFTER INSERT ON family_optouts
+        BEGIN
+            DELETE FROM family_reviews WHERE author=NEW.author;
+            DELETE FROM family_future WHERE author=NEW.author;
+            UPDATE family_decisions SET decision='withdraw',recorded=NEW.recorded,
+                revision=lower(hex(randomblob(16))) WHERE decision='share' AND
+                (author=NEW.author OR photo IN (SELECT photo FROM store_media WHERE author=NEW.author));
+        END;
+        CREATE TRIGGER IF NOT EXISTS family_pending_stop AFTER DELETE ON store_authors
+        WHEN EXISTS (SELECT 1 FROM family_reviews WHERE author=OLD.author)
+          OR EXISTS (SELECT 1 FROM family_future WHERE author=OLD.author)
+        BEGIN
+            INSERT OR REPLACE INTO family_optouts VALUES(OLD.author,strftime('%s','now'));
+        END;
 
         -- Include removed Personal photos and pending downloads. Guest jobs
         -- never use inbox.url, and guest media has its own moderation tables.
@@ -77,6 +115,14 @@ def setup(db):
             UPDATE store_media SET terms='' WHERE photo=OLD.id
                 AND EXISTS (SELECT 1 FROM family_decisions WHERE photo=OLD.id);
         END;
+        CREATE TRIGGER IF NOT EXISTS family_content AFTER UPDATE OF jpeg,sender ON photos
+        WHEN OLD.jpeg IS NOT NEW.jpeg OR OLD.sender IS NOT NEW.sender
+        BEGIN
+            INSERT OR REPLACE INTO family_revisions VALUES(OLD.id,lower(hex(randomblob(16))));
+            UPDATE family_decisions SET decision='review',revision=lower(hex(randomblob(16)))
+                WHERE photo=OLD.id AND decision='share';
+            UPDATE store_media SET terms='' WHERE photo=OLD.id;
+        END;
     """)
     # Preserve only proven withdrawals before a failed download or erasure
     # can destroy its last evidence. No grants or old records are changed.
@@ -116,6 +162,14 @@ def blocked(db, tag):
     return bool(tag and db.execute("SELECT 1 FROM guest_blocks WHERE author=?", (tag,)).fetchone())
 
 
+def watch_withdrawal(db, tag):
+    # 4.0 signals OFF solely by deleting an author receipt. A dormant row
+    # makes that deletion observable without granting any Amazon permission
+    # or replacing a real receipt. A later AGREE issues a new ticket.
+    if tag:
+        db.execute("INSERT OR IGNORE INTO store_authors VALUES(?,?,'',0)", (tag,secrets.token_hex(16)))
+
+
 def command(db, payload, tag, text, allowed, *, guest):
     if not tag or text not in (AGREE, WITHDRAW) or payload.get("media") or len(payload["to"])!=1:
         return
@@ -132,29 +186,42 @@ def command(db, payload, tag, text, allowed, *, guest):
             # Keep this tombstone for private messages without a legacy ticket,
             # including any queued at the time of withdrawal.
             db.execute("INSERT OR REPLACE INTO family_optouts VALUES(?,?)", (tag,now))
-            db.execute("""UPDATE family_decisions SET decision='withdraw',recorded=?,
-                revision=lower(hex(randomblob(16))) WHERE decision='share' AND
-                (author=? OR photo IN (SELECT photo FROM store_media WHERE author=?))""", (now,tag,tag))
     elif allowed:
         db.execute("""INSERT INTO store_authors VALUES(?,?,?,?)
             ON CONFLICT(author) DO UPDATE SET ticket=excluded.ticket,terms=excluded.terms,accepted=excluded.accepted
             WHERE store_authors.terms<>excluded.terms""", (tag,secrets.token_hex(16),TERMS,now))
 
 
-def queued(db, job, tag, guest):
+def queued(db, job, tag, guest, membership=None):
     receipt = db.execute("SELECT ticket FROM store_authors WHERE author=? AND terms=?", (tag,TERMS)).fetchone()
     if tag and not guest and not receipt:
         retain_withdrawals(db, author=tag)
+        watch_withdrawal(db, tag)
     # Retain the keyed source of new Personal messages even without a grant.
     # Old rows with only a display name are deliberately left unattributed.
     if tag:
         db.execute("INSERT INTO store_jobs VALUES(?,?,?)", (job,tag,receipt[0] if receipt else None))
+        if not guest and membership:
+            member, grant = membership(db, tag)
+            if member:
+                db.execute("INSERT INTO family_jobs VALUES(?,?,?)", (job,member,grant))
 
 
-def complete(db, job, photo, *, guest):
+def complete(db, job, photo, *, guest, membership=None):
     db.execute("""INSERT INTO store_media SELECT ?,author,ticket,
                CASE WHEN ticket IS NOT NULL OR ? THEN ? ELSE '' END,? FROM store_jobs WHERE job=?""",
                (photo,guest,TERMS,int(time.time()),job))
+    if not guest:
+        row = db.execute("""SELECT f.member,f.grant_id,s.author FROM family_jobs f
+                            JOIN store_jobs s ON s.job=f.job WHERE f.job=?""", (job,)).fetchone()
+        if row:
+            member, grant, tag = row
+            db.execute("INSERT INTO family_sources VALUES(?,?)", (photo,member))
+            # A fresh opt-in cannot authorize an older or still pending job.
+            if grant and membership and membership(db, tag) == (member,grant):
+                db.execute("""INSERT INTO family_decisions(photo,actor,role,terms,decision,recorded,revision,author)
+                    VALUES(?,?,'member',?,'share',?,?,?)""",
+                    (photo,member,FAMILY_TERMS,int(time.time()),secrets.token_hex(16),tag))
     db.execute("DELETE FROM store_jobs WHERE job=?", (job,))
 
 
@@ -175,7 +242,10 @@ def edited(db, key, agreed):
 PROTECTED = """SELECT sm.photo FROM store_media sm LEFT JOIN store_authors sa ON sa.author=sm.author
                WHERE sm.author IS NOT NULL AND
                ((sm.ticket IS NOT NULL AND sm.ticket IS NOT sa.ticket) OR
-                (sm.ticket IS NULL AND sm.author IN (SELECT author FROM family_optouts)))"""
+                (sm.ticket IS NULL AND sm.author IN (SELECT author FROM family_optouts)))
+               UNION ALL
+               SELECT fs.photo FROM family_sources fs LEFT JOIN store_media sm ON sm.photo=fs.photo
+               WHERE sm.author IS NULL"""
 
 # A family decision supersedes the Amazon-only receipt, even when it expires.
 # New store channels must use only FAMILY_ELIGIBLE. Today's Amazon clients
@@ -187,7 +257,10 @@ FAMILY_ELIGIBLE = f"""SELECT d.photo FROM family_decisions d JOIN photos p ON p.
                       JOIN family_agreements a ON a.actor=d.actor AND a.terms=d.terms
                       WHERE d.terms='{FAMILY_TERMS}' AND d.decision='share'
                       AND NOT EXISTS (SELECT 1 FROM display_settings WHERE mode='business')
-                      AND d.photo NOT IN ({PROTECTED})"""
+                      AND (d.photo NOT IN ({PROTECTED}) OR
+                           (d.role='member' AND EXISTS (SELECT 1 FROM family_sources fs
+                            JOIN store_media sm ON sm.photo=fs.photo WHERE fs.photo=d.photo
+                            AND fs.member=d.actor AND sm.author=d.author)))"""
 ELIGIBLE = AMAZON_ELIGIBLE + " UNION ALL " + FAMILY_ELIGIBLE
 
 

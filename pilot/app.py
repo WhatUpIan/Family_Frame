@@ -131,6 +131,8 @@ def build(original=None, storage=None, password=None):
         invites.setup(db)
         inquiries.setup(db)
         if original:
+            with db:
+                family_sharing.configured_members(db, original)
             family = original.config["family"]
             for number, name in db.execute("SELECT number,name FROM overrides"):
                 if name:
@@ -148,6 +150,10 @@ def build(original=None, storage=None, password=None):
         except sqlite3.Error:
             # Plan data is optional for all existing screens and galleries.
             LOG.error("Household plans incomplete. Check the registry before enrolling new households.")
+    if original:
+        family_sharing.bind_intake(original, registry, "original", original)
+    for home, gallery in galleries.items():
+        family_sharing.bind_intake(gallery, registry, home, original)
 
     publishing = threading.Lock()
     enrollments = threading.Lock()
@@ -168,6 +174,7 @@ def build(original=None, storage=None, password=None):
             directory.mkdir(mode=0o700)
             created = True
             gallery = Gallery(directory)
+            family_sharing.bind_intake(gallery, registry, home, original)
             if mode == "business":
                 with closing(gallery.connect()) as files, files:
                     business.set_mode(files, mode)
@@ -333,7 +340,7 @@ def build(original=None, storage=None, password=None):
             return "business" if business.enabled(db) else "personal"
 
     household = Depends(family_id)
-    family_owner = family_sharing.mount(app, registry, identify, family_id, gallery_for, original)
+    family_owner = family_sharing.mount(app, registry, identify, family_id, gallery_for, original, base)
     library.mount(app, household, gallery_for, family_owner)
     business.mount(app, household, gallery_for, frame_number)
     staff.mount(app, household, gallery_for,
@@ -540,6 +547,8 @@ def build(original=None, storage=None, password=None):
                 raise HTTPException(409, "This sender changed. Refresh the list and try again.")
             if only_new and current is not None:
                 raise HTTPException(409, "This number is already approved. Choose Manage to edit it.")
+            if name is not None and current == name:
+                return {"ok": True}
             if home == "original":
                 db.execute("INSERT OR REPLACE INTO overrides VALUES(?,?)", (number, name))
                 db.commit()

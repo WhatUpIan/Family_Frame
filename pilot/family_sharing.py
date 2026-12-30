@@ -2,8 +2,9 @@
 import hmac
 import json
 import secrets
+import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from sqlite3 import Connection
 from typing import Literal
@@ -61,7 +62,36 @@ def setup_registry(users):
         BEGIN
             INSERT OR REPLACE INTO family_owner_epochs VALUES(OLD.principal,lower(hex(randomblob(16))));
         END;
+        CREATE TRIGGER IF NOT EXISTS family_admin_changed AFTER INSERT ON admin_version
+        BEGIN
+            INSERT OR REPLACE INTO family_owner_epochs VALUES('admin',lower(hex(randomblob(16))));
+        END;
+        CREATE TABLE IF NOT EXISTS family_member_epochs(
+            home TEXT NOT NULL, number TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY(home,number));
+        CREATE TABLE IF NOT EXISTS family_config(
+            tag TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, revision TEXT NOT NULL);
     """)
+    # These triggers also run on a 4.0 rollback and on sender-list changes
+    # made by the existing registration invitation workflow.
+    for table, home in (("senders","NEW.home"), ("overrides","'original'")):
+        old_home = home.replace("NEW.", "OLD.")
+        users.executescript(f"""
+            CREATE TRIGGER IF NOT EXISTS family_{table}_add AFTER INSERT ON {table}
+            BEGIN
+                DELETE FROM family_member_epochs WHERE home={home} AND number=NEW.number;
+                INSERT INTO family_member_epochs VALUES({home},NEW.number,lower(hex(randomblob(16))));
+            END;
+            CREATE TRIGGER IF NOT EXISTS family_{table}_edit AFTER UPDATE ON {table}
+            WHEN NEW.number IS NOT OLD.number OR NEW.name IS NOT OLD.name OR {home} IS NOT {old_home}
+            BEGIN
+                DELETE FROM family_member_epochs WHERE home={old_home} AND number=OLD.number;
+                INSERT INTO family_member_epochs VALUES({home},NEW.number,lower(hex(randomblob(16))));
+            END;
+            CREATE TRIGGER IF NOT EXISTS family_{table}_remove AFTER DELETE ON {table}
+            BEGIN
+                DELETE FROM family_member_epochs WHERE home={old_home} AND number=OLD.number;
+            END;
+        """)
 
 
 def _digest(salt, *fields):
@@ -71,7 +101,8 @@ def _digest(salt, *fields):
 def owner_actor(users, db, home, role):
     salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
     if role == "admin":
-        revision = users.execute("SELECT hex(version) FROM admin_version").fetchone()[0]
+        revision = users.execute("""SELECT hex(version)||coalesce(
+            (SELECT revision FROM family_owner_epochs WHERE home='admin'),'') FROM admin_version""").fetchone()[0]
     else:
         row = users.execute("SELECT revision FROM family_owner_epochs WHERE home=?", (home,)).fetchone()
         revision = row[0] if row else ""
@@ -107,6 +138,8 @@ def record(db, key, actor, role, decision, *, author=None):
     """Write one checked selection inside the caller's gallery transaction."""
     if decision == "share":
         require_agreement(db, actor)
+        source = db.execute("SELECT author FROM store_media WHERE photo=?", (key,)).fetchone()
+        sharing.watch_withdrawal(db, author or (source and source[0]))
     else:
         # Narrow the legacy receipt too, so a code rollback honors a stop.
         # Keep its original author and ticket for any later SMS opt-out.
@@ -122,9 +155,11 @@ def photos(db, keys=None):
     salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
     rows = db.execute(f"""SELECT p.id,coalesce(m.view_id,p.id),p.sender,p.caption,d.role,
         p.id IN ({sharing.AMAZON_ELIGIBLE}), p.id IN ({sharing.FAMILY_ELIGIBLE}),
-        p.id IN ({sharing.PROTECTED}), d.revision,r.revision
+        p.id IN ({sharing.PROTECTED}), d.revision,r.revision,d.actor,d.decision,d.author,
+        sm.author,sm.ticket,sm.terms,fs.member
         FROM photos p LEFT JOIN personal_meta m ON m.photo=p.id
         LEFT JOIN family_decisions d ON d.photo=p.id LEFT JOIN family_revisions r ON r.photo=p.id
+        LEFT JOIN store_media sm ON sm.photo=p.id LEFT JOIN family_sources fs ON fs.photo=p.id
         {where} ORDER BY p.rowid DESC""", (sharing.TERMS, *(keys or ())))
     result = []
     for row in rows:
@@ -165,6 +200,78 @@ def members(users, home, original):
         "SELECT number,name FROM senders WHERE home=? ORDER BY name", (home,))]
 
 
+def configured_members(users, original):
+    """Remember changes between restarts without duplicating FAMILY in the registry."""
+    with closing(original.connect()) as db:
+        salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
+    retired = {r[0] for r in users.execute("SELECT tag FROM family_config")}
+    for number, name in original.config["family"].items():
+        tag = _digest(salt, "configured", number)
+        retired.discard(tag)
+        users.execute("""INSERT INTO family_config VALUES(?,?,?)
+            ON CONFLICT(tag) DO UPDATE SET fingerprint=excluded.fingerprint, revision=excluded.revision
+            WHERE family_config.fingerprint<>excluded.fingerprint""",
+            (tag,_digest(salt, "name", name),secrets.token_hex(16)))
+    users.executemany("DELETE FROM family_config WHERE tag=?", ((tag,) for tag in retired))
+
+
+@dataclass(frozen=True)
+class Member:
+    name: str
+    number: str
+    actor: str
+    author: str
+
+
+def approved(users, db, home, original):
+    salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
+    epochs = dict(users.execute("SELECT number,revision FROM family_member_epochs WHERE home=?", (home,)))
+    configured = dict(users.execute("SELECT tag,revision FROM family_config")) if home=="original" else {}
+    result = {}
+    for item in members(users, home, original):
+        number, name = item["number"], item["name"]
+        epoch = epochs.get(number, configured.get(_digest(salt, "configured", number)))
+        actor = _digest(salt, "member", home, number, name, epoch)
+        tag = sharing.author(db, {"from":{"phone_number":number}}, False)
+        result[actor] = Member(name,number,actor,tag)
+    return result
+
+
+def future(users, db, home, member):
+    row = db.execute("""SELECT role,context,revision FROM family_future
+        WHERE author=? AND member=? AND terms=?""", (member.author,member.actor,VERSION)).fetchone()
+    if row and not business.enabled(db) and agreed(db, member.actor):
+        issuer = owner_actor(users, db, home, row[0])
+        if context(db, home, issuer) == row[1]:
+            return row[2]
+    return None
+
+
+def bind_intake(gallery, registry, home, original):
+    """Resolve membership at both ends of a download, always registry first."""
+    @contextmanager
+    def intake():
+        with ExitStack() as stack:
+            try:
+                users = stack.enter_context(registry())
+                users.execute("BEGIN")
+                users.execute("SELECT 1 FROM homes LIMIT 1").fetchone()
+            except sqlite3.Error:
+                # Portal unavailable. Keep the existing private delivery path.
+                yield None
+                return
+
+            def membership(db, tag):
+                for member in approved(users, db, home, original).values():
+                    if member.author == tag:
+                        return member.actor, future(users, db, home, member)
+                return None, None
+
+            yield membership
+
+    gallery.family_intake = intake
+
+
 @dataclass(frozen=True)
 class Owner:
     users: Connection
@@ -172,9 +279,15 @@ class Owner:
     home: str
     actor: str
     context: str
+    role: str
 
 
-def mount(app, registry, identify, family_id, gallery_for, original):
+def mount(app, registry, identify, family_id, gallery_for, original, base):
+    if __package__:
+        from . import family_review
+    else:
+        import family_review
+
     @contextmanager
     def owner(request, *, write=False, expected=None):
         # Registry first, like pairing and screen changes. Re-resolve the
@@ -192,14 +305,17 @@ def mount(app, registry, identify, family_id, gallery_for, original):
                 current = context(db, home, actor)
                 if write and expected != current:
                     raise HTTPException(409, "Your family or login changed. Refresh to continue.")
-                yield Owner(users, db, home, actor, current)
+                yield Owner(users, db, home, actor, current, user[0])
+
+    family_review.mount(app, registry, gallery_for, original, owner, base)
 
     @app.get("/family")
     def overview(request: Request):
         with owner(request) as page:
+            items = photos(page.db)
             return dict(context=page.context, version=VERSION, agreed=agreed(page.db, page.actor),
-                        rules=RULES, permission=PERMISSION, photos=photos(page.db),
-                        members=members(page.users, page.home, original), screens=[], invitations=[])
+                        rules=RULES, permission=PERMISSION, photos=items, screens=[],
+                        **family_review.overview(page, original, items))
 
     @app.post("/family/agree")
     def agree(request: Request, body: Agreement):
@@ -216,6 +332,7 @@ def mount(app, registry, identify, family_id, gallery_for, original):
                 if not body.permission:
                     raise HTTPException(403, PERMISSION)
             selected = selection(page.db, body.photos)
+            family_review.require_available(page, original, selected)
             if not all(p["can_"+body.decision] for p in selected):
                 raise HTTPException(403, "You cannot make this choice for the selected photos.")
             for photo in selected:

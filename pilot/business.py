@@ -6,7 +6,7 @@ import secrets
 import shutil
 import sqlite3
 import time
-from contextlib import closing, contextmanager, suppress
+from contextlib import closing, contextmanager, nullcontext, suppress
 from datetime import date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -168,7 +168,8 @@ def enqueue(gallery, payload, sender):
     command = caption.upper()
     if not parts and command not in (sharing.AGREE,sharing.WITHDRAW):
         return
-    with closing(gallery.connect()) as db, db:
+    intake = getattr(gallery, "family_intake", nullcontext) if parts else nullcontext
+    with intake() as membership, closing(gallery.connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         guest = enabled(db)
         tag = sharing.author(db,payload,guest)
@@ -196,7 +197,7 @@ def enqueue(gallery, payload, sender):
                                 (payload["id"], part, *values))
             if result.rowcount:
                 added += 1
-                sharing.queued(db,result.lastrowid,tag,guest)
+                sharing.queued(db,result.lastrowid,tag,guest,membership)
                 with suppress(sqlite3.Error):
                     db.execute("INSERT OR IGNORE INTO intake_times VALUES(?,?)",
                                (result.lastrowid, received))
@@ -264,7 +265,8 @@ def record_outcome(db, job, guest, *, failed=False):
 
 def complete(gallery, jpeg, sender, caption, job=None, guest=False):
     # Destination is fixed at intake, even if mode changes mid-download.
-    with closing(gallery.connect()) as db, db:
+    intake = getattr(gallery, "family_intake", nullcontext) if job is not None and not guest else nullcontext
+    with intake() as membership, closing(gallery.connect()) as db, db:
         key = secrets.token_hex(24)
         if guest:
             if not space(gallery):
@@ -282,7 +284,7 @@ def complete(gallery, jpeg, sender, caption, job=None, guest=False):
                 return
             db.execute("INSERT INTO photos VALUES(?,?,?,?)", (key, sender, caption, jpeg))
             if job is not None:
-                sharing.complete(db,job,key,guest=False)
+                sharing.complete(db,job,key,guest=False,membership=membership)
                 record_outcome(db, job, guest)
 
 
