@@ -1,0 +1,38 @@
+/* Plans are informational. Keep gallery metrics and plan comparisons distinct. */
+.planPanel { margin-bottom: var(--gap) }
+.planPanel:not([open]) { padding: 1.1rem 1.35rem }
+.planPanel summary { line-height: 1.6; letter-spacing: -.02em }
+#planAdmin summary { font-size: 1.25rem }
+#ownerPlanName, #ownerProtection, #ownerUsage, #planAdmin .planBadge { margin-left: .55rem }
+#ownerPlanName { color: var(--fr-link) }
+#ownerUsage { font-size: .96rem; font-weight: 550; color: var(--fr-secondary) }
+.planBadge { font-size: .95rem; color: var(--fr-success); font-weight: 700 }
+.planDetail, #planRows article { display: grid; align-items: start; gap: 1rem var(--gap) }
+.planDetail { grid-template-columns: repeat(2,minmax(0,1fr)); padding-block: 1.1rem; border-block: 1px solid var(--line) }
+#planAccess, #planComparison { font-weight: 700; color: var(--fr-text); margin-bottom: .35rem }
+.planActions { display: flex; align-items: center; justify-content: space-between; gap: .4rem 1rem; flex-wrap: wrap; margin-top: .75rem }
+.planActions button { width: auto }
+.planActions a { font-weight: 650 }
+#planStatus { flex: 1 1 16rem; color: var(--fr-text) }
+#planRows article { grid-template-columns: 1fr 1fr 1.15fr auto; align-items: center; border-top: 1px solid var(--line); padding: 1.15rem 0 }
+#planRows article:last-child { padding-bottom: .15rem }
+#planRows h3 { letter-spacing: -.02em }
+#planRows p { font-size: .94rem }
+#planRows .planAbove { color: var(--fr-link) }
+#grantDialog { width: min(92%, 30rem) }
+#grantHome, #grantPreview { color: var(--fr-text); font-weight: 700 }
+#grantForm p:not(:empty) { margin-top: .85rem }
+@media (max-width: 58rem) {
+  #planRows article { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #planRows article button { justify-self: end }
+}
+@media (max-width: 42rem) {
+  .planDetail { grid-template-columns: minmax(0,1fr) }
+  #ownerUsage { display: block; margin: .15rem 0 0; font-size: .92rem }
+  #planRows article { grid-template-columns: minmax(0,1fr); gap: .6rem }
+  #planRows article button { justify-self: start }
+  #ownerPlanName, #ownerProtection { margin-left: .2rem }
+  #ownerProtection { font-size: .875rem }
+  #planAdmin .planBadge { display: block; margin: 0 }
+  #grantDialog .planActions { flex-direction: column-reverse; align-items: stretch }
+}

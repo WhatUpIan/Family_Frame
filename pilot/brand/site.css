@@ -52,8 +52,9 @@ img { display: block; max-width: 100%; height: auto }
 .hero .photo { aspect-ratio: 1.25; object-position: center }
 .stories,.compareModes { grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(2rem,4.8vw,4.8rem); align-items: start }
 .stories { padding-bottom: var(--space) }
-.stories .photo,.compareModes .photo { aspect-ratio: 1.55 }
-.stories h2,.compareModes h2 { font-size: clamp(2.2rem,3.2vw,3.4rem); margin: 1.45rem 0 .6rem }
+.stories .photo { aspect-ratio: 1.55 }
+.stories h2,.compareModes h2 { font-size: clamp(2.2rem,3.2vw,3.4rem); margin-bottom: .6rem }
+.stories h2 { margin-top: 1.45rem }
 .stories p { margin-bottom: 1rem; max-width: 32em }
 .stories a,.sectionHead a,.featureRow a,.requestPage>div:first-child a { font-size: 1.06rem }
 .instructions { padding-block: var(--space) }
@@ -149,11 +150,36 @@ img { display: block; max-width: 100%; height: auto }
 .rows div:first-child { padding-top: 0 }
 .rows div:last-child { padding-bottom: 0 }
 .compareModes article { background: white; border-radius: var(--radius); padding: clamp(1.4rem,3vw,3rem); height: 100%; display: flex; flex-direction: column; align-items: start }
-.compareModes .photo { aspect-ratio: 2; border-radius: 1.25rem }
 .compareModes ul { padding-left: 1.35rem; margin-bottom: 1.7rem }
 .compareModes li { padding-left: .25rem; margin-block: .5rem; line-height: 1.44 }
 .compareModes li::marker { color: var(--fr-link) }
 .compareModes a { margin-top: auto }
+.planGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(1rem,2vw,2rem) }
+.planGrid article {
+  display: flex; flex-direction: column; background: var(--fr-surface);
+  padding: clamp(.8rem,1.4vw,1.25rem); border-radius: var(--radius);
+}
+.planGrid .photo { aspect-ratio: 2.15; border-radius: calc(var(--radius) * .68) }
+.planGrid h2 { font-size: clamp(2rem,3.1vw,3rem); margin: 1.4rem .6rem .55rem }
+.planGrid p { margin: 0 .6rem 1.3rem; font-size: clamp(1rem,1.2vw,1.14rem) }
+.planGrid ul {
+  display: flex; align-items: center; gap: .6rem 1.25rem; flex-wrap: wrap; padding: 1rem 0 .4rem;
+  margin: auto .6rem 0; list-style: none; border-top: 1px solid var(--hair);
+}
+.planGrid li { color: var(--fr-link); font-weight: 750; font-size: clamp(1rem,1.35vw,1.3rem); letter-spacing: -.03em }
+.planNote { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; margin: 1.8rem .6rem }
+.planNote p { flex: 1 1 25rem; max-width: 46em; font-size: 1.05rem }
+.planNote strong { color: var(--fr-text) }
+.pilotNumbers { margin: 1.5rem auto var(--space); max-width: 45rem; text-align: center; font-size: 1rem }
+@media (max-width: 51rem) {
+  .planGrid { grid-template-columns: minmax(0,1fr) }
+  .planGrid .photo { aspect-ratio: 3 }
+  .planNote { margin-inline: 0 }
+  .planNote .pill { flex-grow: 1 }
+}
+@media (max-width: 30rem) {
+  .planGrid .photo { aspect-ratio: 2.2 }
+}
 .reading { max-width: 48rem }
 .reading h2 { font-size: clamp(1.6rem,2.4vw,2.2rem); letter-spacing: -.045em; margin: 2.6rem 0 .8rem }
 .reading p+p,.requestPage p+p { margin-top: 1rem }

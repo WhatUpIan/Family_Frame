@@ -36,6 +36,14 @@ python release_check.py before-release-YYYYMMDD-HHMMSS --service
 
 The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.
 
+## Framelee 4.0 rollout
+
+1. Run `python -B qa/rehearse_plans.py` from a checkout containing the prior production commit. The rehearsal uses a disposable registry, an encrypted export and a separate restore. It also opens the migrated data with the prior service.
+2. The first start adds `plan_migration`, `household_plans`, `plan_changes` and a trigger protecting the original household keys and complimentary flags. The migration reads saved gallery modes. No per-gallery plan schema, new environment variables or billing configuration are needed.
+3. For an upgrade from the previous 3.1 release, expect three additional tables. Verify `edition` is `4.0`, `billing_enabled` is `false` and `plans`, `grandfathered` and `households` match on the first release. Future enrollments increase the household and plan counts only. The comparison checks every old record and requires protection for each prior household on the initial migration.
+4. Check the two public hosts, the plan comparison, dashboard assets, unauthenticated denial and the original TV render. Never create a real pairing to check plan counts. The administrator view and My family view must agree on the original plan. The operator report prints aggregate counts.
+5. If a plan or measurement is unavailable, keep existing photo and TV traffic running. The database health check alone cannot verify household coverage. Missing assignments or inconsistent grant histories pause new enrollments and plan changes. Check volume health and compare with the last verified snapshot. Never delete a migration marker or recreate missing rows from the current mode. A code rollback to the pre-plan Appstore-compatible service leaves the additional tables in place. Pause new enrollments during such a rollback. Investigate any unrecorded households individually before rolling forward.
+
 For releases with Appstore pairing, check the [privacy and moderation procedure](privacy-operations.md). Verify that private players still read their existing galleries and the Appstore application receives the channel marker. A version predating the Appstore permissions cannot enforce those permissions. Do not roll back to one with active Appstore devices.
 
 ## If a gallery is unavailable

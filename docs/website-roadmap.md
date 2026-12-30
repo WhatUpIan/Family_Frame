@@ -1,8 +1,8 @@
 # Framelee website and dashboard roadmap
 
-## Version 3.1 pilot
+## Version 4.0 pilot
 
-This release brings the first website, dashboard and Business work into the existing invitation-only service. New households still require a dedicated number and administrator approval. The pilot limit remains five frames including the original household.
+The invitation-only pilot now shows one plan across all screens of a household. Billing is off. New households still require a dedicated number and administrator approval. The pilot limit remains five frames including the original household.
 
 | Journey | Available in the pilot | What to learn |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ This release brings the first website, dashboard and Business work into the exis
 | Use a phone | Dashboard home-screen shortcut, saved contact, sender instructions, multi-file uploads and text messaging | Which entry point do returning users choose? Which image formats fail? |
 | Organize photos | Favorites, search, ordered albums, caption and rotation edits, selected ZIP downloads, previews and restoration | Can people put the right pictures on the right TV and undo an accidental removal? |
 | Manage playback | Per-screen nickname, heartbeat, playlist, style, mode lock, quiet hours and pause | Confirm each behavior on installed hardware, including the original Roku. |
+| Understand a plan | Free, Family Plus and Business comparisons, administrator grants and permanent complimentary access for pre-4.0 households | Compare actual usage with proposed allowances. Check the difference between paired screens and legacy connections. |
 | Run a venue | Guest QR card, photo approval, temporary reviewer access, watermark, guest expiration and scheduled promotional designs | Can a staff member run a shift without seeing family photos or owner controls? |
 | Operate the pilot | Private support notes, number inventory, storage and queue health, monthly usage, snapshot verification and offline encrypted export | Check provider billing separately. Rehearse recovery using an independently stored copy. |
 
@@ -25,7 +26,7 @@ This release brings the first website, dashboard and Business work into the exis
 ## After pilot validation
 
 - Introduce controlled self-service registration with verified addresses, assigned-number checks, capacity limits and clear trial terms. Keep old invitations and logged-in accounts usable.
-- Add subscriptions only after pricing approval. Cover receipts, cancellations, failed payments, support access and data retention before charging customers.
+- Keep billing off until prices and platform release paths are approved. Before accepting payments, bind each verified purchase to one household, prevent duplicate purchases across providers, and test restore, cancellation, failed payments, refunds and account transfers. Retain permanent household protection and agree on data retention and access rules before changing any feature.
 - Explore multiple private galleries under one account and multiple business locations under one organization. Keep independent permissions for each gallery, reviewer and display.
 - Evaluate additional TV platforms separately. List a platform as supported only after testing installation, independent playback, reconnects, long sessions, update behavior and revocation on hardware.
 

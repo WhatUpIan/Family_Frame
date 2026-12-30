@@ -4,6 +4,8 @@ from pathlib import Path
 
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 
+from .plans import CATALOG
+
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 PAGES = {
@@ -26,7 +28,8 @@ PAGES = {
     "privacy": ("Privacy at Framelee", "How Framelee handles photos, messages, account information and support requests."),
     "review": ("Pair a review screen · Framelee", "Display sample pictures using a temporary reviewer login."),
     "terms": ("Framelee pilot terms", "Guidelines for participating in the Framelee pilot and sharing photos responsibly."),
-    "plans": ("Personal or Business? · Framelee", "Compare Framelee Personal and Business features and learn about early access."),
+    "plans": ("Free, Family Plus and Business plans · Framelee",
+              "Compare plans for your household’s paired TVs and photos. Billing is off during the Framelee pilot."),
 }
 HEADERS = {
     "Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
@@ -48,6 +51,12 @@ def page(slug, origin):
             html = html.replace(token,(WEB/(fragment+".html")).read_text(encoding="utf-8"))
     fields = dict(title=title, description=description, url=url, site=origin, portal=origin+"/manage",
                   slug=slug or "home", image="cafe" if slug in ("business","designer") else "family" if slug=="personal" else "frame")
+    if slug == "plans":
+        for code, entry in CATALOG.items():
+            tvs = entry["proposed_tvs"]
+            fields[code+"_name"] = entry["name"]
+            fields[code+"_tvs"] = "1 TV" if tvs == 1 else f"{tvs:,} TVs"
+            fields[code+"_photos"] = f"{entry['proposed_photos']:,} photos"
     for key,value in fields.items():
         html = html.replace("{{"+key+"}}",escape(value,quote=True))
     headers = dict(HEADERS)

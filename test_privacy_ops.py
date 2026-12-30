@@ -61,6 +61,10 @@ class PrivacyWork(unittest.TestCase):
 
     def test_verified_account_copy_is_complete_and_does_not_edit_source(self):
         self.accept()
+        with closing(sqlite3.connect(self.f.root/REGISTRY)) as db, db:
+            for home in (self.first, self.second):
+                db.execute("UPDATE household_plans SET plan='family_plus',revision=2 WHERE home=?", (home,))
+                db.execute("INSERT INTO plan_changes VALUES(?,2,'free','family_plus',123)", (home,))
         before = _manifest(self.f.root,"test")
         result = self.prepare()
         self.assertEqual(result["remaining_frames"],2)
@@ -78,6 +82,10 @@ class PrivacyWork(unittest.TestCase):
             for table in ("inquiries","accounts","sessions","verified_emails","email_codes","email_limits"):
                 self.assertEqual(db.execute("SELECT count(*) FROM "+table).fetchone()[0],0,table)
             self.assertEqual(db.execute("SELECT id FROM homes").fetchall(),[(self.second,)])
+            self.assertEqual(set(db.execute("SELECT home FROM household_plans")),
+                             {("original",), (self.second,)})
+            self.assertEqual(db.execute("SELECT home,plan FROM plan_changes").fetchall(),
+                             [(self.second, "family_plus")])
             for table in ("devices","senders"):
                 self.assertEqual(db.execute("SELECT home FROM "+table).fetchall(),[(self.second,)])
             self.assertEqual(db.execute("SELECT cell FROM sms_stops").fetchone(),(self.f.sender,))
@@ -85,6 +93,13 @@ class PrivacyWork(unittest.TestCase):
         with patch.dict(os.environ,FRAME_DIR=str(self.target)), TestClient(self.f.build()) as test:
             self.assertEqual(test.get("/feed",headers=self.f.tv).status_code,200)
             self.assertEqual(len(test.get("/manage/account",headers=self.f.admin).json()["homes"]),2)
+
+    def test_pre_plan_volume_can_still_be_processed(self):
+        self.accept()
+        with closing(sqlite3.connect(self.f.root/REGISTRY)) as db, db:
+            for table in ("plan_changes", "household_plans", "plan_migration"):
+                db.execute("DROP TABLE IF EXISTS " + table)
+        self.assertEqual(self.prepare()["remaining_frames"], 2)
 
     def test_no_public_or_ambiguous_account_deletion(self):
         from pilot import privacy_ops

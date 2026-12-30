@@ -88,6 +88,23 @@ class PublicSite(unittest.TestCase):
         for route in ("/secret","/public_site.py","/web/header.html","/manage/inquiries.py"):
             self.assertEqual(self.c.get(route).status_code,404)
 
+    def test_public_plans_are_usage_comparisons_only_and_share_the_catalog(self):
+        from pilot import plans
+        from unittest.mock import patch
+        html = self.c.get("/plans").raise_for_status().text
+        for text in ("Free", "Family Plus", "Business", "1 TV", "5 TVs", "3 TVs",
+                     "50 photos", "1,000 photos", "2,500 photos", "Billing is off",
+                     "invitation", "proposed", "permanent", "Personal mode", "Business mode",
+                     "https://example.org/access?mode=personal", "https://example.org/access?mode=business"):
+            self.assertIn(text, html, text)
+        for text in ("$", "checkout", "subscribe", "<form", "/manage/plans", "Lake", self.f.other):
+            self.assertNotIn(text, html)
+        with patch.dict(plans.CATALOG["family_plus"], proposed_photos=1012):
+            self.assertIn("1,012 photos", self.c.get("/plans").text)
+        self.assertIn("paired TVs", self.c.get("/help").text)
+        self.assertIn("plan changes", self.c.get("/privacy").text)
+        self.assertEqual(self.c.get("/plans", headers=self.owner).text, html)
+
     def test_public_designer_is_local_and_separate_from_publication(self):
         result=self.c.get("/designer",headers={**self.admin,"Host":"untrusted.example"})
         self.assertEqual(result.status_code,200)

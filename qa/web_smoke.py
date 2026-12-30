@@ -250,6 +250,153 @@ def store_permissions(page,api):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+def plans_smoke(page, api):
+    """Exercise the actual dashboard on the same disposable loopback server."""
+    origin = str(api.base_url).rstrip("/")
+    admin = bearer(os.environ["FRAME_PASSWORD"])
+    page.set_default_timeout(8000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def fits(width):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"Overflow at {width}"
+
+    def login(code):
+        page.locator("#code").fill(code)
+        page.locator("#enter").click()
+        expect(page.locator("#portal")).to_be_visible()
+
+    def logout():
+        with page.expect_response(origin + "/manage/profile") as fresh:
+            page.locator("#exit").click()
+        assert fresh.value.status == 401
+        expect(page.locator("#login")).to_be_visible()
+        expect(page.locator("#planRows")).to_be_empty()
+
+    def household(name, number, mode):
+        created = api.post("/manage/homes", headers=admin, json=dict(name=name, number=number, mode=mode))
+        return bearer(created.raise_for_status().json()["code"])
+
+    page.goto(origin + "/plans")
+    for width in (1280, 835, 390, 320):
+        fits(width)
+        expect(page.locator(".planGrid h2")).to_have_text(["Free", "Family Plus", "Business"])
+        expect(page.locator(".planIntro")).to_contain_text("Billing is off")
+        expect(page.locator(".planGrid")).to_contain_text("1,000 photos")
+
+    west = household("West <family>", "+12025550195", "personal")
+    household("Cafe", "+12025550196", "business")
+    for name in ("Living room", "Kitchen"):
+        ch = api.post("/manage/pair/start").raise_for_status().json()
+        api.post("/manage/pair/approve", headers=west, json=dict(code=ch["code"], name=name)).raise_for_status()
+        api.post("/manage/pair/poll", headers=bearer(ch["secret"])).raise_for_status()
+
+    page.goto(origin + "/manage/")
+    login(os.environ["FRAME_PASSWORD"])
+    panel = page.locator("#planAdmin")
+    panel.locator("summary").click()
+    rows = panel.locator("#planRows article")
+    expect(rows).to_have_count(3)
+    family = rows.filter(has_text="My family")
+    west_row = rows.filter(has_text="West <family>")
+    expect(family).to_contain_text("Grandfathered")
+    expect(family).to_contain_text("Family Plus")
+    expect(west_row).to_contain_text("Free")
+    expect(west_row).to_contain_text("2 paired TVs")
+    expect(rows.filter(has_text="Cafe")).to_contain_text("Business")
+    for width in (1280, 320, 390):
+        fits(width)
+
+    dialog = page.locator("#grantDialog")
+    confirm = page.locator("#confirmPlan")
+    family.get_by_role("button", name="Change plan").click()
+    expect(confirm).to_be_disabled()
+    page.locator("#nextPlan").select_option("free")
+    expect(dialog).to_contain_text("My family")
+    expect(dialog).to_contain_text("permanent")
+    expect(dialog).to_contain_text("No charge")
+    page.locator("#cancelPlan").click()
+    expect(dialog).to_be_hidden()
+    assert api.get("/manage/plan", headers=admin).json()["plan"] == "family_plus"
+
+    west_row.get_by_role("button", name="Change plan").click()
+    page.locator("#nextPlan").select_option("family_plus")
+    expect(dialog).to_contain_text("West <family>")
+    # Another admin changes the plan while we're reading the confirmation.
+    home = api.get("/manage/account", headers=admin).json()["homes"][1]["id"]
+    api.put(f"/manage/homes/{home}/plan", headers=admin, json=dict(plan="business", revision=1)).raise_for_status()
+    confirm.click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#planStatus")).to_contain_text("changed")
+    expect(west_row).to_contain_text("Business")
+    west_row.get_by_role("button", name="Change plan").click()
+    page.locator("#nextPlan").select_option("free")
+    confirm.click()
+    expect(page.locator("#planStatus")).to_contain_text("No charge")
+    expect(west_row).to_contain_text("Free")
+    assert api.get("/manage/plan", headers=west).json()["revision"] == 3
+
+    page.locator("#mine").click()
+    owner_panel = page.locator("#householdPlan")
+    expect(owner_panel).to_contain_text("Family Plus")
+    expect(owner_panel).to_contain_text("Grandfathered")
+    expect(page.locator("#planRows")).to_be_empty()
+    owner_panel.locator("summary").click()
+    expect(owner_panel).to_contain_text("permanent")
+    for width in (320, 1280):
+        fits(width)
+    page.locator("#organize").click()
+    expect(owner_panel).to_be_hidden()
+    expect(page.locator("#planRows article")).to_have_count(3)
+    # Simulate an enrollment in another tab without reloading this dashboard.
+    if panel.get_attribute("open") is None:
+        panel.locator("summary").click()
+    household("New venue", "+12025550197", "business")
+    page.locator("#reloadPlans").click()
+    expect(rows).to_have_count(4)
+    added = rows.filter(has_text="New venue")
+    expect(added).to_contain_text("Business")
+    added.get_by_role("button", name="Change plan").click()
+    expect(dialog).to_contain_text("New venue")
+    page.locator("#cancelPlan").click()
+    # A normal service health result alone cannot prove plan coverage.
+    plans_url = origin + "/manage/plans"
+    partial = api.get(plans_url, headers=admin).raise_for_status().json()
+    partial["complete"] = False
+    partial["homes"][-1] = dict(home=partial["homes"][-1]["home"], unavailable=True)
+    page.route(plans_url, lambda route: route.fulfill(json=partial))
+    page.locator("#reloadPlans").click()
+    expect(added).to_contain_text("Plan unavailable")
+    expect(panel.locator("#planStatus")).to_contain_text("verified backup")
+    expect(panel.get_by_role("button", name="Change plan")).to_have_count(0)
+    page.unroute(plans_url)
+    page.locator("#reloadPlans").click()
+    expect(added.get_by_role("button", name="Change plan")).to_be_visible()
+    owner_code = west["Authorization"].split(" ", 1)[1]
+    logout()
+
+    # An optional plan lookup must never prevent gallery access.
+    path = origin + "/manage/plan"
+    page.route(path, lambda route: route.fulfill(status=503, json={"detail": "Unavailable"}))
+    login(owner_code)
+    expect(page.locator("#libraryTools")).to_be_visible()
+    expect(owner_panel).to_contain_text("unavailable")
+    expect(panel).to_be_hidden()
+    page.unroute(path)
+    owner_panel.locator("summary").click()
+    page.locator("#refreshPlan").click()
+    expect(owner_panel).to_contain_text("Free")
+    expect(owner_panel).to_contain_text("2 paired TVs")
+    expect(owner_panel).to_contain_text("above")
+    expect(owner_panel).to_contain_text("No charge")
+    expect(owner_panel.get_by_role("button", name="Change plan")).to_have_count(0)
+    expect(page.locator("#planRows")).to_be_empty()
+    fits(360)
+    logout()
+    assert not errors, errors
+
+
 def exercise(page, api, owner, key, gallery):
     origin = str(api.base_url).rstrip("/")
     errors = []
@@ -287,6 +434,10 @@ def exercise(page, api, owner, key, gallery):
         page.goto(origin + "/manage/")
     assert initial.value.status == 401, "Expected a fresh browser session"
     personal(page, owner)
+    expect(page.locator("#householdPlan")).to_contain_text("1 active photo")
+    expect(page.locator("#ownerProtection")).to_have_text("Grandfathered")
+    expect(page.locator("#metrics")).to_contain_text("including legacy")
+    expect(page.locator("#householdPlan")).to_contain_text("0 paired TVs")
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Sender UI overflows on mobile"
     tv = pair_tv(page, api)
@@ -299,6 +450,17 @@ def exercise(page, api, owner, key, gallery):
     family_slide = "/manage/slide/" + family["id"]
     api.get(family_slide, headers=tv).raise_for_status()
     switch_mode(page, "Business")
+    # The separate promotion scheduler must open and close without a plan grant.
+    page.locator("#studioTab").click()
+    page.locator("#promoTitle").fill("Timing preview")
+    page.locator("#promoFile").set_input_files(BRAND / "cafe.jpg")
+    page.locator("#promoForm button").click()
+    expect(page.locator("#planDialog")).to_be_visible()
+    expect(page.locator("#grantDialog")).to_be_hidden()
+    page.locator("#useSchedule").check()
+    expect(page.locator("#planZone")).to_be_enabled()
+    page.locator("#planCancel").click()
+    expect(page.locator("#planDialog")).to_be_hidden()
     page.locator("#photosTab").click()
     expect(page.locator("#peopleTab")).to_be_hidden()
     expect(page.locator("#libraryTools")).to_be_hidden()
@@ -336,6 +498,7 @@ def exercise(page, api, owner, key, gallery):
     expect(other.locator("#photoCaption")).to_have_text("Family sample")
     other.close()
     assert slides() == [family], "The original Personal slideshow did not return"
+    expect(page.locator("#householdPlan")).to_contain_text("2 active photos")
     page.locator("#photosTab").click()
     expect(page.locator("#photoCaption")).to_have_text("Family sample")
     store_permissions(page,api)
@@ -361,7 +524,9 @@ if __name__ == "__main__":
         )
         try:
             with local_app() as fixture:
-                exercise(browser.new_context(service_workers="block").new_page(), *fixture)
+                context = browser.new_context(service_workers="block")
+                exercise(context.new_page(), *fixture)
+                plans_smoke(context.new_page(), fixture[0])
         finally:
             browser.close()
-    print("PASS: privacy support, isolated review, public demo and designer, Personal photos, senders, TV pairing and preview, Business review, Appstore consent, sign out")
+    print("PASS: privacy, reviewer, public pages, photos, senders, pairing, preview, moderation, consent, household usage, grants, sign out")

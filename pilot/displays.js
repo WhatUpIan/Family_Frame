@@ -87,7 +87,7 @@ function frameDisplays(){
     const stat=$('metrics').children[2];
     if(stat){
       stat.querySelector('strong').textContent=count;
-      stat.querySelector('span').textContent='TV connections';
+      stat.querySelector('span').textContent=rows.some(d=>d.legacy)?'TV connections including legacy':'Paired TVs';
     }
     const focus=document.activeElement?.dataset.screenFocus;
     $('devices').replaceChildren();

@@ -119,6 +119,7 @@ const inbox=frameInbox();
 const displays=frameDisplays();
 const removed=removedPhotos();
 const senders=frameSenders();
+const plans=typeof framePlans==='function'?framePlans():null;
 // The dashboard works as a home-screen shortcut without a service worker.
 // Photo and account responses must always go back through the signed-in app.
 let installPrompt=null;
@@ -156,6 +157,7 @@ $('installNow').onclick=async()=>{
 };
 let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
 function clearFrame(){
+  plans?.reset();
   resetStorePair();
   showStoreChoices(false);
   ++refreshRun;
@@ -312,6 +314,7 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   const nextKey=[a.role,a.number,a.mode].join('/');
   if(nextKey!==frameKey){
+    plans?.reset();
     resetStorePair();
     showStoreChoices(false);
   }
@@ -376,7 +379,7 @@ async function renderPortal(run,keep){
   else $('frameSettings').before($('metrics'));
   $('metrics').replaceChildren();
   for(const [amount,label] of [
-    [complete?total('photos'):'Unknown','Photos'],
+    [complete?total('photos'):'Unknown',admin?'Photos in active modes':'Photos in this mode'],
     [complete?(total('size')/1048576).toFixed(1)+' MB':'Unknown','Gallery size'],
     [admin?total('paired'):a.devices.length,'Paired TVs'],
     [complete?total('queued')+total('pending'):'Unknown','Pending items']
@@ -389,6 +392,7 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   $('login').hidden=true;
   $('portal').hidden=$('exit').hidden=false;
+  plans?.setup(a);
   $('phoneShortcut').hidden=installed;
   $('title').textContent=admin?'Frame overview':a.name;
   const businessCount=admin?a.homes.filter(h=>h.mode==='business').length:0;
@@ -473,6 +477,7 @@ function canUpdate(){
 async function checkUpdates(){
   if(checking || document.hidden || $('portal').hidden || refreshing || leaving)return;
   if(admin || !frameMode)return checkSession();
+  plans?.check();
   checking=true;
   const run=refreshRun;
   try{
@@ -745,7 +750,7 @@ $('pairForm').onsubmit=action(async()=>{
   resetStorePair();
   $('digits').value='';
   $('pairStatus').textContent='Approved. Your TV should start in a few seconds.';
-  setTimeout(()=>displays.check(),4500);
+  setTimeout(()=>{displays.check();plans?.check();},4500);
 });
 $('preferences').onsubmit=action(async()=>{
   const settings=Object.fromEntries(Object.keys(choices).map(k=>[k,$(k).selectedIndex]));

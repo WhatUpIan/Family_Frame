@@ -52,6 +52,9 @@ def remove_account(db, home, email):
     db.execute("DELETE FROM email_limits WHERE address=?",(hashlib.sha256(email.encode()).hexdigest(),))
     accounts.forget(db,home)
     pairing.disconnect(db,home)
+    # Older snapshots predate plans. New ones cascade only this home's grant history.
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='household_plans'").fetchone():
+        require(db.execute("DELETE FROM household_plans WHERE home=?", (home,)).rowcount == 1)
     for table in ("styles","senders","invitations","invite_requests"):
         db.execute("DELETE FROM "+table+" WHERE home=?",(home,))
     require(db.execute("DELETE FROM homes WHERE id=?",(home,)).rowcount==1)

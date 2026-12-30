@@ -102,6 +102,13 @@ def compare(root, label, *, allow_checkins=False):
                 registered = {row[0] for row in old.execute("SELECT id FROM homes")}
                 folders = {match[1] for name in sources if (match := GALLERY.fullmatch(name))}
                 require(registered==folders, "A gallery folder does not match its registered household.")
+                if "household_plans" not in baseline and "household_plans" in current:
+                    # This is the first release with plans. Every previous household
+                    # must be protected, including families awaiting activation.
+                    protected = {row[0] for row in live.execute(
+                        "SELECT home FROM household_plans WHERE grandfathered=1")}
+                    require(protected == registered | {"original"},
+                            "Existing household plan protection is incomplete.")
             require(baseline.issubset(current), "An existing table is missing.")
             added += len(current-baseline)
             total += len(baseline)
@@ -131,6 +138,25 @@ def compare(root, label, *, allow_checkins=False):
                 pairings=counts["devices"], original_tv=True, advanced_checkins=advanced)
 
 
+def check_plans(data, homes):
+    """Verify household coverage and return only aggregate, non-customer information."""
+    from pilot.plans import CATALOG
+
+    rows = data["homes"]
+    require(data.get("billing_enabled") is False and data.get("complete") is True and len(rows) == len(homes),
+            "Billing or plan coverage requires review.")
+    for plan, home in zip(rows, homes):
+        require(plan.get("home") == home["id"] and not plan.get("unavailable")
+                and plan.get("plan") in CATALOG and plan.get("billing_enabled") is False
+                and type(plan.get("photos")) is int and plan["photos"] >= 0
+                and plan.get("tvs") == home["paired"]
+                and type(plan.get("grandfathered")) is bool
+                and (home["id"] != "original" or plan["grandfathered"]),
+                "A household plan or usage measurement could not be verified.")
+    return dict(plans=len(rows), grandfathered=sum(p["grandfathered"] for p in rows),
+                billing_enabled=False)
+
+
 def service(client, root, households, verify_messaging=False):
     """Only the local running app. Avoid feed requests, which count as real TV check-ins."""
     from pilot import business, slides
@@ -154,6 +180,10 @@ def service(client, root, households, verify_messaging=False):
         require(health["ok"] and health["edition"]==business.EDITION, "Unexpected running version.")
     homes = get("/manage/account").json()["homes"]
     require(len(homes)==households and homes[0]["id"]=="original","Households unavailable.")
+    plan_data = get("/manage/plans").json()
+    plan_report = check_plans(plan_data, homes)
+    require(dict(get("/manage/plan").json(), home="original") == plan_data["homes"][0],
+            "The original family plan does not match the administrator view.")
     operations = get("/manage/operations").json()
     require(len(operations["frames"])==households and all(f["status"]=="ok" for f in operations["frames"]),
             "A frame is unavailable.")
@@ -168,7 +198,7 @@ def service(client, root, households, verify_messaging=False):
         key = quote(screen[0]["id"],safe="")
         require(decode(get("/slide/"+key,tv))==slides.SIZE,"Unexpected TV render size.")
     report = dict(edition=business.EDITION, archive_verified=len(collection), tv_images=len(screen),
-                  rendered=int(bool(screen)), frames_available=len(homes))
+                  rendered=int(bool(screen)), frames_available=len(homes), **plan_report)
     if verify_messaging:
         result = get("/manage/inventory/check",method="POST").json()
         report.update(eligible=int(result["eligible"]),available=int(result["available"]))

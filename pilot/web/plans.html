@@ -1,29 +1,54 @@
-<section class="wrap pageIntro">
-  <p class="kicker">Access and pricing</p>
-  <h1>At home or <span class="orange">at work?</span></h1>
-  <p>Framelee has two modes in one invitation-only pilot. There’s no checkout or recurring subscription here. We haven’t set public prices yet.</p>
+<section class="wrap pageIntro planIntro">
+  <p class="kicker">Framelee plans</p>
+  <h1>One plan for <span class="orange">all your TVs.</span></h1>
+  <p>Every screen paired to your household shares one plan. Billing is off during our invitation-only pilot. The numbers below are for comparison only.</p>
 </section>
 <div class="wrap">
-  <div class="compareModes">
+  <section class="planGrid" aria-label="Compare plans" aria-describedby="planNote">
     <article>
-      <img src="/manage/brand/frame.jpg" alt="A TV in a family living room" class="photo" width="1536" height="1024">
-      <h2>Personal</h2><p>For a private circle of family and friends.</p>
-      <ul><li>Approved senders and direct uploads</li><li>Albums, favorites and custom order</li><li>Caption edits, rotation and saved photo downloads</li></ul>
+      <img src="/manage/brand/frame.jpg" alt="" class="photo" width="1536" height="1024">
+      <h2>{{free_name}}</h2>
+      <p>New Personal households start here. Invite family and friends to text photos to your TV.</p>
+      <ul><li>{{free_tvs}}</li><li>{{free_photos}}</li></ul>
+    </article>
+    <article>
+      <img src="/manage/brand/family.jpg" alt="" class="photo" width="1536" height="1024">
+      <h2>{{family_plus_name}}</h2>
+      <p>For families sharing a larger collection across several TVs. Existing Personal households start here.</p>
+      <ul><li>{{family_plus_tvs}}</li><li>{{family_plus_photos}}</li></ul>
+    </article>
+    <article>
+      <img src="/manage/brand/cafe.jpg" alt="" class="photo" width="1536" height="1024">
+      <h2>{{business_name}}</h2>
+      <p>Complimentary for businesses joining the pilot. Review guest photos and schedule promotions for your venue.</p>
+      <ul><li>{{business_tvs}}</li><li>{{business_photos}}</li></ul>
+    </article>
+  </section>
+  <aside class="planNote" id="planNote">
+    <p><strong>These numbers are proposed amounts.</strong> Going over them won’t stop uploads, incoming photos, new pairings or playback.</p>
+    <a class="pill ink" href="{{site}}/access">Request an invitation <span aria-hidden="true">→</span></a>
+  </aside>
+  <section class="splitCopy">
+    <div><p class="kicker">How it works</p><h2>Your plan stays with your household.</h2></div>
+    <div class="rows">
+      <div><h3>What if I already use Framelee?</h3><p>Households that joined before Framelee 4.0 have permanent complimentary access. Your photos and paired TVs stay in place, even if an administrator changes your plan.</p></div>
+      <div><h3>How does Framelee count usage?</h3><p>Your dashboard counts paired TVs and active photos across both galleries. Older downloaded players can keep playing, but they don’t appear in the paired TV count. Removed photos, unapproved submissions, logos and promotional slides don’t count.</p></div>
+      <div><h3>Can I change modes?</h3><p>Yes. Your plan stays the same when you switch modes. Your galleries stay separate. You can lock public screens to Business mode to keep Personal photos private.</p></div>
+    </div>
+  </section>
+  <section class="compareModes" aria-label="Request access by mode">
+    <article>
+      <h2>Personal mode</h2>
+      <p>Share your frame with people you choose.</p>
+      <ul><li>Approve senders and upload photos</li><li>Arrange albums and favorites</li><li>Set each TV’s style and quiet hours</li></ul>
       <a class="pill ink" href="{{site}}/access?mode=personal">Request Personal access</a>
     </article>
     <article>
-      <img src="/manage/brand/cafe.jpg" alt="A display over a café counter" class="photo" width="1536" height="1024">
-      <h2>Business</h2><p>For a restaurant, reception area or event.</p>
-      <ul><li>Printable guest QR codes and approval queue</li><li>Reviewer accounts and guest photo expiration</li><li>Logo watermark and scheduled promotions</li></ul>
+      <h2>Business mode</h2>
+      <p>Run a display for your customers or guests.</p>
+      <ul><li>Print a guest QR code and review submissions</li><li>Invite reviewers and set photo expiration</li><li>Add a logo and schedule promotional slides</li></ul>
       <a class="pill ink" href="{{site}}/access?mode=business">Request Business access</a>
     </article>
-  </div>
-  <section class="splitCopy">
-    <div><p class="kicker">Included in both modes</p><h2>Decide what plays.</h2></div>
-    <div class="rows">
-      <div><h3>One frame, several TVs</h3><p>Pair a Roku in each room. Name each screen, set its style and quiet hours, and pause it from the dashboard.</p></div>
-      <div><h3>Separate galleries</h3><p>Switch modes without mixing Personal and Business photos. Lock public screens to Business mode so they go dark when you switch back to Personal.</p></div>
-      <div><h3>Access by invitation</h3><p>Each pilot frame needs a dedicated photo number. Availability is limited. Your carrier’s normal messaging and data charges may apply.</p></div>
-    </div>
   </section>
+  <p class="pilotNumbers">Each pilot frame needs a dedicated photo number. Availability is limited. Your carrier’s messaging and data charges may apply.</p>
 </div>

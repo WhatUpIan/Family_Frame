@@ -1,6 +1,6 @@
-# Framelee 3.1
+# Framelee 4.0
 
-Framelee 3.1 runs on the existing Railway service with the repository root Dockerfile, volume, domain and variables. Installed Roku packages keep the Family Frame name, version and pairings. The SMS invitation template and Telnyx configuration are unchanged. The pilot remains invitation-only, with five frames including the original household.
+Framelee 4.0 runs on the existing Railway service with the repository root Dockerfile, volume, domain and variables. Installed Roku packages keep the Family Frame name, version and pairings. The SMS invitation template and Telnyx configuration are unchanged. The pilot remains invitation-only, with five frames including the original household.
 
 ## Start here
 
@@ -12,6 +12,21 @@ Try the [public slide designer](https://framelee.com/designer) without a login. 
 - Businesses can create printable cards, delegate reviews, schedule promotions and protect public screens. See the [Business guide](docs/business-tools.md).
 - Administrators can review access requests, follow up on support tickets, issue private links, check storage, review [monthly photo usage](docs/usage.md) and run a bounded database check. Keep a [verified independent backup](docs/backup-restore.md) and rehearse recovery before relying on the service for commercial use.
 
+## One plan per household
+
+**Billing is off.** Every paired player uses the same household on the server. There’s no checkout, subscription renewal, card collection, trial clock or payment integration. The [public comparison](https://framelee.com/plans) and dashboard use one catalog.
+
+| Plan | Proposed paired TVs | Proposed active photos | Starting plan for |
+| --- | ---: | ---: | --- |
+| Free | 1 | 50 | New Personal households |
+| Family Plus | 5 | 1,000 | Existing Personal households |
+| Business | 3 | 2,500 | Existing and new Business households |
+
+- Existing households, including the original family and unactivated invitations, keep permanent complimentary access through plan, login and mode changes. New Business access is complimentary during the pilot.
+- Open **Your plan** to check usage. The photo count covers both galleries and excludes expired guests, removed photos, pending reviews, logos and promotions. The TV count includes paired records across platforms. A downloaded legacy package can be shared or unused, so the dashboard distinguishes those connections from pairings.
+- **Administrator → Household plans → Change plan** lets an administrator assign a complimentary plan. Check the frame name and number, select a plan and confirm. Cancel leaves the plan untouched. On a conflict, review the refreshed plan before trying again.
+- These amounts are comparisons only. Crossing them does not change delivery, playback or pairing. Existing storage, permissions, moderation and safety rules still apply. A plan never selects a gallery or releases an audience lock.
+
 ## Choose a mode
 
 The original family keeps its saved mode. New frames default to **Personal**. An administrator can choose the mode during enrollment. To change it later, sign in to the individual frame and open **Frame mode** or **Business**. Administrators can select **My family** for the original frame. Each mode has a separate gallery and removed-photo list. Switching preserves both, along with the sender list, account and TV credentials.
@@ -21,7 +36,7 @@ The original family keeps its saved mode. New frames default to **Personal**. An
 - Under **Business**, upload a logo, set position, size and opacity and save the watermark. It is applied to TV copies only. Upload up to 12 promotional images with private management titles. Active promotions rotate after 1, 3, 5 or 10 photo slides. Surplus promotions play at the end. With no photos, promotions play alone. Pause, resume or delete a slide from the same panel.
 - **Check every TV before opening to the public.** New Business pairings are locked to Business. Previously paired TVs keep following the active mode until you assign a lock. Set every public TV to **Business only** before switching to Personal. Follow and Personal-only TVs can display family pictures. Check the physical screen after any change. Turn off public screens before rolling back to a release without these controls.
 
-Version 3.1 adds tables inside the existing registry and per-frame SQLite files. Before deployment, create and verify a fresh volume snapshot with `upgrade.snapshot` and a unique version label. The legacy `snapshot_complete` health field refers to the 2.5 snapshot. Compare the original records, saved media and TV token with the fresh copy after deployment. Review any normal background activity separately. Keep independent backups as well. Follow the [release checks](docs/release.md) and [web roadmap](docs/website-roadmap.md).
+Version 4.0 adds three tables and a protection trigger to the registry. Before deployment, create and verify a fresh volume snapshot with `release_check.py` and a unique version label. The legacy `snapshot_complete` health field refers to the 2.5 snapshot. Compare the original records, saved media and TV token with the fresh copy after deployment. Review any normal background activity separately. Keep independent backups as well. Follow the [release checks](docs/release.md) and [web roadmap](docs/website-roadmap.md).
 
 ## Website and dashboard
 

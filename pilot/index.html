@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Framelee 3.1 · Dashboard</title>
+<title>Framelee 4.0 · Dashboard</title>
 <link rel="canonical" href="{{portal}}/">
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="./security.css">
 <link rel="stylesheet" href="./operations.css">
 <link rel="stylesheet" href="./inbox.css">
+<link rel="stylesheet" href="./plans.css">
 </head>
 <body>
 <header>
@@ -133,6 +134,47 @@
   {{inbox}}
   {{operations}}
 </div>
+<details id="householdPlan" class="panel pad planPanel" hidden>
+  <summary>Your plan <span id="ownerPlanName"></span> <span id="ownerProtection" class="planBadge"></span> <span id="ownerUsage"></span></summary>
+  <div class="planDetail">
+    <div>
+      <p id="planAccess"></p>
+      <p>One plan covers all paired TVs. Active photos include both galleries. Older downloaded players can keep playing outside the paired TV count.</p>
+    </div>
+    <div>
+      <p id="planComparison"></p>
+      <p id="planOver"></p>
+    </div>
+  </div>
+  <div class="planActions">
+    <a {{publicOnly}} href="{{site}}/plans" target="_blank" rel="noopener">Compare plans</a>
+    <button class="plain" id="refreshPlan">Refresh usage</button>
+  </div>
+</details>
+<details id="planAdmin" class="panel pad planPanel" hidden>
+  <summary>Household plans <span class="planBadge">Billing is off</span></summary>
+  <p>Assign a plan at no charge. Each plan covers all paired TVs and active photos across both galleries. Older downloaded players are outside the TV count.</p>
+  <p class="hint">The proposed amounts are for comparison only. Changes keep both galleries, messaging and TV pairings in place.</p>
+  <div class="planActions">
+    <p id="planStatus" role="status"></p>
+    <button class="plain" id="reloadPlans">Refresh plans</button>
+  </div>
+  <div id="planRows"></div>
+  <dialog id="grantDialog" aria-labelledby="planHeading" aria-describedby="grantHome grantTerms grantProtection">
+    <h2 id="planHeading">Change household plan</h2>
+    <p id="grantHome"></p>
+    <form id="grantForm">
+      <label>New plan<select id="nextPlan" required></select></label>
+      <p id="grantPreview" aria-live="polite"></p>
+      <p id="grantTerms"><strong>No charge.</strong> Billing is off. This changes the usage comparison only.</p>
+      <p id="grantProtection"></p>
+      <div class="planActions">
+        <button class="plain" type="button" id="cancelPlan">Cancel</button>
+        <button id="confirmPlan" disabled>Confirm change</button>
+      </div>
+    </form>
+  </dialog>
+</details>
 <details id="guide" hidden class="panel pad"><summary>Set up your frame <span id="progress"></span></summary><div id="steps"></div></details>
 <details id="signup" class="panel pad" hidden><summary>Create an email login</summary>
 <p id="accountHelp"></p>
@@ -202,7 +244,7 @@
 </section>
 <section id="studio" hidden>
   <div class="panel pad modePanel">
-    <div><small>Framelee 3.1</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
+    <div><small>Framelee 4.0</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
     <button class="outline" id="switchMode">Switch to Business</button>
   </div>
   <p id="studioStatus" role="status"></p>
@@ -281,7 +323,8 @@
 <div class="panel pad"><button class="plain" id="reloadHomes" hidden>Refresh status</button><h2 id="listtitle"></h2><div id="list"></div><p role="status" class="hint" id="senderStatus"></p></div>
 <div class="panel pad"><form id="add">
 <h2 id="action"></h2><p id="requestEnrollment" hidden></p><label><span id="namelabel"></span><input required id="name" maxlength="32" autocomplete="off"></label>
-<label id="enrollMode" hidden>Frame mode<select id="newMode"><option value="personal">Personal · Approved senders</option><option value="business">Business · Review every photo</option></select></label>
+<label id="enrollMode" hidden>Frame mode<select id="newMode"><option value="personal">Personal · Approved senders</option><option value="business">Business · Review every photo</option></select>
+<span class="hint">New Personal households start on Free. New Business households get complimentary Business access.</span></label>
 <label id="assignment" hidden>Number assignment<select id="source"></select></label>
 <label id="phoneRow"><span id="phonelabel"></span><input required id="phone" type="tel" placeholder="+1 202 555 0100" autocomplete="off"></label>
 <fieldset id="contact" hidden disabled>
@@ -337,6 +380,7 @@
 <script src="./inbox.js"></script>
 <script src="./removal.js"></script>
 <script src="./senders.js"></script>
+<script src="./plans.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

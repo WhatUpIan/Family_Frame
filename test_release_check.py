@@ -151,6 +151,10 @@ class ReleaseCheck(unittest.TestCase):
         with patch.object(inventory,"discover",return_value=[self.f.number,self.f.other]) as discover:
             report = check.service(self.c,self.root,2)
             discover.assert_not_called()
+            self.assertEqual(report["edition"], "4.0")
+            self.assertEqual((report["plans"], report["grandfathered"]), (2, 1))
+            self.assertIs(report["billing_enabled"], False)
+            self.assertNotIn(self.f.other, str(report))
             self.assertEqual(report["archive_verified"],100)
             self.assertEqual(report["tv_images"],100)
             self.assertEqual(report["rendered"],1)
@@ -164,3 +168,33 @@ class ReleaseCheck(unittest.TestCase):
         with patch.dict(os.environ,FRAME_PASSWORD="incorrect"):
             with self.assertRaises(check.Mismatch):
                 check.service(self.c,self.root,2)
+
+    def test_service_requires_complete_billing_off_plan_information(self):
+        from copy import deepcopy
+        homes = self.c.get("/manage/account", headers=self.f.admin).json()["homes"]
+        result = self.c.get("/manage/plans", headers=self.f.admin).json()
+        for change in ({"home": "original"}, {"billing_enabled": True}, {"unavailable": True},
+                       {"plan": "unknown"}, {"photos": None}, {"tvs": 99}):
+            with self.subTest(change=change), self.assertRaises(check.Mismatch):
+                altered = deepcopy(result)
+                altered["homes"][1].update(change)
+                check.check_plans(altered, homes)
+        for change in ({"billing_enabled": True}, {"complete": False}, {"homes": result["homes"][:1]}):
+            with self.assertRaises(check.Mismatch):
+                check.check_plans(result | change, homes)
+        result["homes"][0]["grandfathered"] = False
+        with self.assertRaises(check.Mismatch):
+            check.check_plans(result, homes)
+
+    def test_first_plan_upgrade_must_protect_every_preexisting_household(self):
+        label = self.label + "-before-plans"
+        with closing(sqlite3.connect(self.root / check.REGISTRY)) as db, db:
+            for table in ("plan_changes", "household_plans", "plan_migration"):
+                db.execute("DROP TABLE " + table)
+        check.create(self.root, label)
+        self.f.build()
+        self.assertEqual(check.compare(self.root, label)["new_tables"], 3)
+        with closing(sqlite3.connect(self.root / check.REGISTRY)) as db, db:
+            db.execute("DELETE FROM household_plans WHERE home!='original'")
+        with self.assertRaises(check.Mismatch):
+            check.compare(self.root, label)

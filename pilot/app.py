@@ -21,11 +21,11 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import store_review
+    from . import plans, store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 else:
-    import store_review
+    import plans, store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
 
@@ -142,6 +142,11 @@ def build(original=None, storage=None, password=None):
             if not (root / home / "photos.sqlite").is_file():
                 raise RuntimeError("Missing registered gallery. Check the storage volume.")
             galleries[home] = Gallery(root / home, existing=True)
+        try:
+            plans.setup(db, galleries, original)
+        except sqlite3.Error:
+            # Plan data is optional for all existing screens and galleries.
+            LOG.error("Household plans incomplete. Check the registry before enrolling new households.")
 
     publishing = threading.Lock()
     enrollments = threading.Lock()
@@ -251,7 +256,8 @@ def build(original=None, storage=None, password=None):
 
     for name in ("ui.js","studio.js","style.css","library.js","library.css","venue.js","venue.css",
                  "displays.js","displays.css","staff.js","staff.css","security.js","security.css",
-                 "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js"):
+                 "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js",
+                 "plans.js","plans.css"):
         include_asset(name)
 
     app.mount("/brand", StaticFiles(directory=HERE / "brand"), name="brand")
@@ -283,18 +289,21 @@ def build(original=None, storage=None, password=None):
             request.state.screen = displays.package_id(hashed)
         return ("owner" if hashed == row["owner"] else "tv"), row["id"]
 
-    def identity(request: Request):
+    def identify(db, request):
         auth = request.headers.get("authorization","")
-        with registry() as db:
-            if auth.startswith("Bearer "):
-                return resolve(auth[7:],db,request)
-            if request.headers.get("x-frame")=="portal" and request.cookies.get("ff24"):
-                user = accounts.session(db,request,digest)
-                expected = request.headers.get("x-frame-context")
-                if expected and expected != accounts.principal(user):
-                    raise HTTPException(412, "Your login changed in another tab. Reload to continue.")
-                return user
+        if auth.startswith("Bearer "):
+            return resolve(auth[7:],db,request)
+        if request.headers.get("x-frame")=="portal" and request.cookies.get("ff24"):
+            user = accounts.session(db,request,digest)
+            expected = request.headers.get("x-frame-context")
+            if expected and expected != accounts.principal(user):
+                raise HTTPException(412, "Your login changed in another tab. Reload to continue.")
+            return user
         raise HTTPException(401)
+
+    def identity(request: Request):
+        with registry() as db:
+            return identify(db, request)
 
     accounts.mount(app,registry,identity,resolve,digest,prefix)
 
@@ -349,6 +358,7 @@ def build(original=None, storage=None, password=None):
 
     inquiries.mount(app, registry, operator)
     operations.mount(app, operator, registry, gallery_for, root, original)
+    plans.mount(app, registry, gallery_for, household, operator, original, identify)
 
     @app.get("/account")
     def account(request: Request, mine: bool=False, user=Depends(identity)):
@@ -475,6 +485,10 @@ def build(original=None, storage=None, password=None):
             if contact.invite:
                 result = invites.prepare(db,home,number,contact.invite,base,reserved,digest,verified,
                                          contact.mode == "personal")
+            try:
+                plans.enroll(db, home, contact.mode, original)
+            except sqlite3.Error:
+                raise HTTPException(503, "Could not prepare the plan. Check storage before trying again.") from None
             provision(db,home,contact.mode)
         if contact.invite:
             return invites.deliver(registry,result,contact.invite,digest)
