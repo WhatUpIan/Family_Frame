@@ -1,8 +1,9 @@
-"""One-time Roku authorization. The QR contains only the user-facing challenge."""
+"""One-time TV authorization. The QR contains only the user-facing challenge."""
 import io
 import json
 import secrets
 import time
+from contextlib import closing
 from typing import Literal
 
 import qrcode
@@ -10,9 +11,9 @@ from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 if __package__:
-    from . import sharing, store_review
+    from . import business, family_sharing as family, sharing, store_review
 else:
-    import sharing, store_review
+    import business, family_sharing as family, sharing, store_review
 
 
 class Approval(BaseModel):
@@ -20,6 +21,9 @@ class Approval(BaseModel):
     code: str = Field(pattern=r"^[0-9]{8}$")
     name: str = Field(min_length=1, max_length=40)
     mode: Literal["personal","business"] | None = None
+    agreement: Literal["phone","tv"] | None = None
+    context: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    version: str | None = Field(default=None, max_length=32)
 
 
 class Preferences(BaseModel):
@@ -57,11 +61,32 @@ def style(db, home):
 
 
 def disconnect(db, home):
+    # Verified privacy copies may predate family remote requests.
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='family_tv_requests'").fetchone():
+        db.execute("DELETE FROM challenges WHERE secret IN (SELECT secret FROM family_tv_requests WHERE home=?)",
+                   (home,))
     db.execute("DELETE FROM challenges WHERE home=?", (home,))
     db.execute("DELETE FROM devices WHERE home=?", (home,))
 
 
-def mount(app, registry, household, portal_url, reserved, digest, slides, on_pair=None, frame_mode=None):
+def amazon(request):
+    channels = request.headers.getlist("X-Framelee-Channel")
+    if channels and channels != ["amazon"]:
+        raise HTTPException(403)
+    return bool(channels)
+
+
+def authorize(users, key, home, mode):
+    users.execute("UPDATE challenges SET home=? WHERE secret=?", (home,key))
+    users.execute("INSERT INTO challenge_modes VALUES(?,?)", (key,mode))
+
+
+def mount(app, registry, household, portal_url, reserved, digest, slides, identify, family_id, gallery_for):
+    if __package__:
+        from . import displays, family_tv
+    else:
+        import displays, family_tv
+
     def base():
         if not portal_url:
             raise HTTPException(503, "Missing public domain")
@@ -75,6 +100,7 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, on_pai
 
     @app.post("/pair/start")
     def start(request: Request):
+        request.state.store = amazon(request)
         url = base()
         secret = secrets.token_urlsafe(32)
         now = int(time.time())
@@ -88,47 +114,85 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, on_pai
                 if db.execute("INSERT OR IGNORE INTO challenges VALUES(?,?,?,NULL,NULL)",
                               (digest(secret), code, now+600)).rowcount:
                     break
-            if request.headers.get("X-Framelee-Channel") == "amazon":
+            if request.state.store:
                 db.execute("INSERT INTO store_challenges(secret) VALUES(?)", (digest(secret),))
-                request.state.store = True
+                if family_tv.capable(request):
+                    db.execute("INSERT INTO family_pairs(secret,capability) VALUES(?,?)",
+                               (digest(secret),family.VERSION))
         return dict(code=code, secret=secret, page=url+"/")
 
     @app.get("/pair/qr/{code}")
     def qr(code: str, request: Request):
+        channel = amazon(request)
         with registry() as db:
             row = db.execute("""SELECT s.secret FROM challenges c LEFT JOIN store_challenges s
                 ON c.secret=s.secret WHERE code=? AND expires>?""", (code,time.time())).fetchone()
             if not row:
                 raise HTTPException(404)
+            if channel and not row[0]:
+                raise HTTPException(403)
             request.state.store = bool(row[0])
         data = io.BytesIO()
         qrcode.make(base()+"/#pair="+code, box_size=7, border=4).convert("RGB").save(data, format="PNG")
         return Response(data.getvalue(), media_type="image/png")
 
+    def personal_pair(page, challenge, body):
+        if (body.agreement or body.context is not None) and body.context != page.context:
+            raise HTTPException(409, "Your family or login changed. Refresh to continue.")
+        if body.agreement or body.version is not None:
+            family.check_version(body.version)
+        if family.agreed(page.db, page.actor):
+            family_tv.authorize_pair(page, challenge["secret"])
+        elif body.agreement=="phone":
+            family.accept(page.db, page.actor, body.version)
+            family_tv.dismiss(page)
+            family_tv.authorize_pair(page, challenge["secret"])
+        elif not challenge["capability"] and not body.agreement and body.terms == sharing.TERMS:
+            # 1.0.1 and the old pairing form confer no family permission.
+            authorize(page.users, challenge["secret"], page.home, "personal")
+        else:
+            remote = family_tv.remote_allowed(page, challenge)
+            if body.agreement=="tv" and remote:
+                return family_tv.issue(page, challenge=challenge)
+            raise HTTPException(428, dict(context=page.context,version=family.VERSION,
+                                         rules=family.RULES,remote=remote))
+        return {"ok":True}
+
     @app.post("/pair/approve")
-    def approve(body: Approval, home=household):
+    def approve(body: Approval, request: Request):
+        channel = amazon(request)
         if not body.name.strip():
             raise HTTPException(400, "Name this TV")
-        with registry() as db:
-            if not db.execute("""UPDATE challenges SET home=?, name=?
-                WHERE code=? AND home IS NULL AND expires>? AND secret NOT IN
-                (SELECT secret FROM store_challenges WHERE reviewer IS NOT NULL)""",
-                (home,body.name.strip(),body.code,time.time())).rowcount:
-                raise HTTPException(409, "Code expired or already used. Check the TV for a new code.")
-            if db.execute("""SELECT 1 FROM store_challenges JOIN challenges USING(secret)
-                WHERE code=?""", (body.code,)).fetchone() and body.terms != sharing.TERMS:
-                # The enclosing write transaction rolls the tentative claim back.
-                raise HTTPException(428, "Read and accept the content rules to connect this Amazon screen.")
-            if frame_mode:
-                mode = frame_mode(home)
+        with registry() as users:
+            users.execute("BEGIN IMMEDIATE")
+            user = identify(users, request)
+            home = family_id(user)
+            with closing(gallery_for(home).connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                row = users.execute("""SELECT c.secret,c.expires,s.secret AS store,p.capability FROM challenges c
+                    LEFT JOIN store_challenges s USING(secret) LEFT JOIN family_pairs p USING(secret)
+                    WHERE c.code=? AND c.home IS NULL AND c.expires>? AND s.reviewer IS NULL""",
+                    (body.code,time.time())).fetchone()
+                if not row:
+                    raise HTTPException(409, "Code expired or already used. Check the TV for a new code.")
+                if channel and not row["store"]:
+                    raise HTTPException(403)
+                mode = business.check_view(db, request)
                 if body.mode and body.mode != mode:
                     raise HTTPException(409, "Frame mode changed. Refresh and check this TV before pairing.")
-                db.execute("INSERT INTO challenge_modes SELECT secret,? FROM challenges WHERE code=?",
-                           (mode,body.code))
+                users.execute("UPDATE challenges SET name=? WHERE secret=?", (body.name.strip(),row["secret"]))
+                if row["store"] and mode=="personal":
+                    return personal_pair(family.owner_page(users, db, home, user[0]), row, body)
+                if body.agreement or body.context or body.version:
+                    raise HTTPException(409, "Family sharing is unavailable for this screen.")
+                if row["store"] and body.terms != sharing.TERMS:
+                    raise HTTPException(428, "Read and accept the content rules to connect this Amazon screen.")
+                authorize(users, row["secret"], home, mode)
         return {"ok": True}
 
     @app.post("/pair/poll")
     def poll(request: Request):
+        request.state.store = amazon(request)
         header = request.headers.get("authorization","")
         if not header.startswith("Bearer "):
             raise HTTPException(401)
@@ -140,11 +204,13 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, on_pai
             if not row:
                 raise HTTPException(410)
             store = db.execute("SELECT 1 FROM store_challenges WHERE secret=?", (key,)).fetchone()
-            request.state.store = bool(store)
-            if not store and request.headers.get("X-Framelee-Channel")=="amazon":
+            if not store and request.state.store:
                 raise HTTPException(403)
+            request.state.store = bool(store)
             home = row["home"]
             if not home:
+                if store and row["code"] is None:
+                    return family_tv.pending(db, gallery_for, key)
                 return store_review.exchange(db, key, digest) or {"pending": True}
             token = secrets.token_urlsafe(36)
             number = reserved if home == "original" else db.execute(
@@ -153,14 +219,14 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, on_pai
             db.execute("INSERT INTO devices VALUES(?,?,?,?,?)",
                        (device,home,row["name"],digest(token),int(time.time())))
             if store:
-                db.execute("INSERT INTO store_devices VALUES(?,?)", (device,sharing.TERMS))
-            if on_pair:
-                approval = db.execute("SELECT mode FROM challenge_modes WHERE secret=?", (key,)).fetchone()
-                if not approval:
-                    # A challenge approved before this upgrade has no recorded audience.
-                    # Ask for a new code rather than guessing who should see a gallery.
-                    raise HTTPException(410, "Check the new code on this TV.")
-                on_pair(home, device, approval[0])
+                terms = family_tv.paired_terms(db, gallery_for, home, key) or sharing.TERMS
+                db.execute("INSERT INTO store_devices VALUES(?,?)", (device,terms))
+            approval = db.execute("SELECT mode FROM challenge_modes WHERE secret=?", (key,)).fetchone()
+            if not approval:
+                # A challenge approved before this upgrade has no recorded audience.
+                # Ask for a new code rather than guessing who should see a gallery.
+                raise HTTPException(410, "Check the new code on this TV.")
+            displays.initialize(gallery_for(home), device, approval[0])
             db.execute("DELETE FROM challenges WHERE secret=?", (key,))
         if store:
             return dict(pending=False, token=token)

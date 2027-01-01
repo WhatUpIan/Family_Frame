@@ -224,6 +224,7 @@ class FamilySharing(unittest.TestCase):
         self.assertEqual([p["id"] for p in self.photos(tv)], [unknown])
 
     def test_old_withdrawn_sender_ticket_also_protects_a_later_private_message(self):
+        tv = self.store.pair()
         self.store.text("FRAMELEE AGREE")
         self.store.text("Originally permitted", True)
         self.assertTrue(self.f.g.process())
@@ -241,7 +242,7 @@ class FamilySharing(unittest.TestCase):
             self.req("/family/decide", "POST", status=403, json=self.choice(page, photo["id"]))
         self.store.text("New grant", True)
         self.assertTrue(self.f.g.process())
-        self.assertEqual([p["caption"] for p in self.photos(self.store.pair())], ["New grant"])
+        self.assertEqual([p["caption"] for p in self.photos(tv)], ["New grant"])
 
     def upgrade_with_pending_withdrawal(self):
         from pilot.media import setup_gallery

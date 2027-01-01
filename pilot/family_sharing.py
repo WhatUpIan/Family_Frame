@@ -300,11 +300,16 @@ class Owner:
     role: str
 
 
+def owner_page(users, db, home, role):
+    actor = owner_actor(users, db, home, role)
+    return Owner(users, db, home, actor, context(db, home, actor), role)
+
+
 def mount(app, registry, identify, family_id, gallery_for, original, base):
     if __package__:
-        from . import family_review
+        from . import family_review, family_tv
     else:
-        import family_review
+        import family_review, family_tv
 
     @contextmanager
     def owner(request, *, write=False, expected=None):
@@ -319,26 +324,29 @@ def mount(app, registry, identify, family_id, gallery_for, original, base):
                 db.execute(begin)
                 if business.check_view(db, request) != "personal":
                     raise HTTPException(409, "Switch to Personal to manage family sharing.")
-                actor = owner_actor(users, db, home, user[0])
-                current = context(db, home, actor)
-                if write and expected != current:
+                page = owner_page(users, db, home, user[0])
+                if write and expected != page.context:
                     raise HTTPException(409, "Your family or login changed. Refresh to continue.")
-                yield Owner(users, db, home, actor, current, user[0])
+                yield page
 
     family_review.mount(app, registry, gallery_for, original, owner, base)
 
     @app.get("/family")
-    def overview(request: Request):
+    def overview(request: Request, status_only: bool=False):
         with owner(request) as page:
-            items = photos(page.db)
-            return dict(context=page.context, version=VERSION, agreed=agreed(page.db, page.actor),
-                        rules=RULES, permission=PERMISSION, photos=items, screens=[],
-                        **family_review.overview(page, original, items))
+            items = [] if status_only else photos(page.db)
+            reviews = family_review.overview(page, original, items)
+            result = dict(context=page.context, version=VERSION, agreed=agreed(page.db, page.actor),
+                          screens=family_tv.screens(page), invitations=reviews["invitations"])
+            if not status_only:
+                result.update(rules=RULES, permission=PERMISSION, photos=items, **reviews)
+            return result
 
     @app.post("/family/agree")
     def agree(request: Request, body: Agreement):
         with owner(request, write=True, expected=body.context) as page:
             accept(page.db, page.actor, body.version)
+            family_tv.dismiss(page)
         return {"agreed":True}
 
     @app.post("/family/decide")

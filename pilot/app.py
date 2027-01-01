@@ -24,10 +24,12 @@ if __package__:
     from . import family_sharing, plans, store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
+    from . import family_tv
 else:
     import family_sharing, plans, store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
+    import family_tv
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -128,6 +130,7 @@ def build(original=None, storage=None, password=None):
         pairing.setup(db)
         accounts.setup(db, admin)
         family_sharing.setup_registry(db)
+        family_tv.setup(db)
         invites.setup(db)
         inquiries.setup(db)
         if original:
@@ -241,7 +244,10 @@ def build(original=None, storage=None, password=None):
     @app.middleware("http")
     async def privacy(request: Request, call_next):
         response = await call_next(request)
-        if getattr(request.state,"store",False):
+        # A disconnected native client still needs to recognize a 401 or 410.
+        # Never derive successful playback authority from the channel header.
+        if (getattr(request.state,"store",False)
+                or (response.status_code >= 400 and request.headers.getlist("X-Framelee-Channel")==["amazon"])):
             response.headers["X-Framelee-Channel"] = "amazon"
         response.headers.update({
             "Cache-Control": "private, no-store",
@@ -335,20 +341,15 @@ def build(original=None, storage=None, password=None):
         with registry() as db:
             return db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
 
-    def frame_mode(home):
-        with closing(gallery_for(home).connect()) as db:
-            return "business" if business.enabled(db) else "personal"
-
     household = Depends(family_id)
     family_owner = family_sharing.mount(app, registry, identify, family_id, gallery_for, original, base)
+    family_tv.mount(app, registry, family_owner, gallery_for, digest)
     library.mount(app, household, gallery_for, family_owner)
     business.mount(app, household, gallery_for, frame_number)
     staff.mount(app, household, gallery_for,
                 lambda: list(galleries.values()) + ([original] if original else []), base, prefix)
     displays.mount(app, household, registry, gallery_for, slides)
-    pairing.mount(app, registry, household, base, reserved, digest, slides,
-                  on_pair=lambda home,screen,mode: displays.initialize(gallery_for(home),screen,mode),
-                  frame_mode=frame_mode)
+    pairing.mount(app, registry, household, base, reserved, digest, slides, identify, family_id, gallery_for)
     owner = require("owner")
     operator = require("admin")
     reader = require("owner", "tv")
@@ -629,9 +630,10 @@ def build(original=None, storage=None, password=None):
         screen = getattr(request.state, "screen", None)
         displays.check_in(gallery,screen,request)
         result = slides.listing(gallery, pair, screen=screen, store=getattr(request.state,"store",False))
-        with registry() as db:
-            inherited = pairing.style(db,home)
-        with closing(gallery.connect()) as db:
+        with registry() as users, closing(gallery.connect()) as db:
+            if screen and getattr(request.state,"store",False) and family_tv.capable(request):
+                family_tv.slides(users, db, home, screen, digest(request.headers["authorization"][7:]), result)
+            inherited = pairing.style(users,home)
             result["style"] = displays.style(db,screen,inherited)
         return result
 
