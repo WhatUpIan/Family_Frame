@@ -509,6 +509,34 @@ class FamilyReview(unittest.TestCase):
             self.invite(key, number=self.f.other, status=403)
         self.req("/family/decide", "POST", status=403, json=self.owner.choice(self.owner.agree(),key))
 
+    def test_membership_registry_failure_keeps_private_intake_without_hiding_gallery_errors(self):
+        key = self.upload()
+        self.choose(self.open_review(key, confirm=True), share=[key], future=True)
+        tv = self.store.pair()
+        registry = self.f.root / "households-v2" / "pilot.sqlite"
+        for table, phase in (("family_config","enqueue"), ("admin_version","complete")):
+            with self.subTest(phase=phase), closing(sqlite3.connect(registry)) as users:
+                if phase == "complete":
+                    self.store.text(phase, True)
+                users.execute(f"ALTER TABLE {table} RENAME TO unavailable")
+                try:
+                    if phase == "enqueue":
+                        self.store.text(phase, True)
+                    self.assertTrue(self.home.process())
+                except sqlite3.Error as error:
+                    self.fail(f"Private delivery failed during {phase}: {error}")
+                finally:
+                    users.execute(f"ALTER TABLE unavailable RENAME TO {table}")
+                photo = self.family()["photos"][0]
+                self.assertEqual((photo["caption"],photo["shared"]), (phase,False))
+                self.assertEqual([p["id"] for p in self.store.photos(tv)], [key])
+        resumed = self.message("Membership restored")
+        self.assertTrue(self.owner.photo(self.family(), resumed)["shared"])
+        with closing(self.home.connect()) as db:
+            db.execute("ALTER TABLE family_future RENAME TO unavailable")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.store.text("Gallery unavailable", True)
+
     def test_future_stops_on_issuer_or_mode_change_and_never_applies_to_business(self):
         owner = bearer(self.req("/family-code", "POST").json()["code"])
         key = self.upload()

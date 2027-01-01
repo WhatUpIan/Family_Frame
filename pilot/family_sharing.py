@@ -4,7 +4,7 @@ import json
 import secrets
 import sqlite3
 import time
-from contextlib import ExitStack, closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass
 from sqlite3 import Connection
 from typing import Literal
@@ -98,14 +98,29 @@ def _digest(salt, *fields):
     return hmac.digest(salt, json.dumps(fields).encode(), "sha256").hex()[:32]
 
 
+class _RegistryUnavailable(sqlite3.Error):
+    pass
+
+
+@contextmanager
+def _registry_read():
+    # Only these reads can degrade to private intake. Gallery errors must
+    # still abort the write so that the worker can retry the original job.
+    try:
+        yield
+    except sqlite3.Error as error:
+        raise _RegistryUnavailable from error
+
+
 def owner_actor(users, db, home, role):
     salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
-    if role == "admin":
-        revision = users.execute("""SELECT hex(version)||coalesce(
-            (SELECT revision FROM family_owner_epochs WHERE home='admin'),'') FROM admin_version""").fetchone()[0]
-    else:
-        row = users.execute("SELECT revision FROM family_owner_epochs WHERE home=?", (home,)).fetchone()
-        revision = row[0] if row else ""
+    with _registry_read():
+        if role == "admin":
+            revision = users.execute("""SELECT hex(version)||coalesce(
+                (SELECT revision FROM family_owner_epochs WHERE home='admin'),'') FROM admin_version""").fetchone()[0]
+        else:
+            row = users.execute("SELECT revision FROM family_owner_epochs WHERE home=?", (home,)).fetchone()
+            revision = row[0] if row else ""
     return _digest(salt, "owner", home, role, revision)
 
 
@@ -225,10 +240,12 @@ class Member:
 
 def approved(users, db, home, original):
     salt = db.execute("SELECT salt FROM store_salt").fetchone()[0]
-    epochs = dict(users.execute("SELECT number,revision FROM family_member_epochs WHERE home=?", (home,)))
-    configured = dict(users.execute("SELECT tag,revision FROM family_config")) if home=="original" else {}
+    with _registry_read():
+        epochs = dict(users.execute("SELECT number,revision FROM family_member_epochs WHERE home=?", (home,)))
+        configured = dict(users.execute("SELECT tag,revision FROM family_config")) if home=="original" else {}
+        current = members(users, home, original)
     result = {}
-    for item in members(users, home, original):
+    for item in current:
         number, name = item["number"], item["name"]
         epoch = epochs.get(number, configured.get(_digest(salt, "configured", number)))
         actor = _digest(salt, "member", home, number, name, epoch)
@@ -262,9 +279,10 @@ def bind_intake(gallery, registry, home, original):
                 return
 
             def membership(db, tag):
-                for member in approved(users, db, home, original).values():
-                    if member.author == tag:
-                        return member.actor, future(users, db, home, member)
+                with suppress(_RegistryUnavailable):
+                    for member in approved(users, db, home, original).values():
+                        if member.author == tag:
+                            return member.actor, future(users, db, home, member)
                 return None, None
 
             yield membership
