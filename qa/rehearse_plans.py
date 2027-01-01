@@ -1,4 +1,4 @@
-"""Rehearse 3.1 -> 4.0 and a code rollback with throwaway data and no external requests."""
+"""Rehearse a 3.1 upgrade to the current service and a code rollback with synthetic data."""
 import io
 import json
 import os
@@ -22,19 +22,43 @@ BASE = "https://example.org"
 sys.path.insert(0, str(Path.cwd()))
 
 
-def child(directory, phase, state=None):
+def child(directory, phase, state=None, *, script=__file__):
     # No live settings, credentials or user-selected volume paths.
     system = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "TMP", "TEMP", "PATH") if k in os.environ}
-    subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), phase],
+    subprocess.run([sys.executable, "-B", str(Path(script).resolve()), phase],
                    cwd=directory, env=system, input=json.dumps(state), text=True, check=True, timeout=180)
 
 
-def run():
+def run(commit=BASELINE, *, script=__file__):
     with tempfile.TemporaryDirectory(prefix="framelee-previous-") as folder:
-        old = subprocess.check_output(["git", "-C", str(ROOT), "archive", "--format=zip", BASELINE])
+        old = subprocess.check_output(["git", "-C", str(ROOT), "archive", "--format=zip", commit])
         with ZipFile(io.BytesIO(old)) as files:
             files.extractall(folder)
-        child(folder, "baseline")
+        child(folder, "baseline", script=script)
+
+
+def compare_upgrade(root, label, *, plans=False):
+    """Check every old row, then the exact new table names in each database."""
+    import backup_tool
+    import release_check
+
+    match = release_check.compare(root, label)
+    registry = {"family_owner_epochs", "family_member_epochs", "family_config",
+                "family_pairs", "family_screens", "family_tv_requests"}
+    if plans:
+        registry.update({"plan_migration", "household_plans", "plan_changes"})
+    gallery = {"family_agreements", "family_decisions", "family_revisions", "family_optouts",
+               "family_reviews", "family_review_items", "family_future", "family_jobs", "family_sources"}
+    for name in backup_tool._inventory(root):
+        if name == "tv-token":
+            continue
+        expected = registry if name == backup_tool.REGISTRY else gallery
+        with closing(release_check.readonly(root / label / name)) as old, \
+                closing(release_check.readonly(root / name)) as new:
+            added = release_check.required(new, name) - release_check.required(old, name)
+            assert added == expected, ("Unexpected schema additions", added ^ expected)
+    assert match["new_tables"] == len(registry) + match["households"] * len(gallery)
+    return match
 
 
 def baseline():
@@ -147,8 +171,7 @@ def reopen(state, upgrade):
         return
 
     with client(main.build()) as c:
-        match = release_check.compare(root, LABEL)
-        assert match["new_tables"] == 3
+        match = compare_upgrade(root, LABEL, plans=True)
         health = release_check.service(c, root, 4)
         assert health["plans"] == health["grandfathered"] == 4 and not health["billing_enabled"]
         print("4.0 verified upgrade", match, health, flush=True)
