@@ -40,9 +40,9 @@ function frameSenders(){
     $('senderNumber').textContent=entry.number;
     $('stepsStatus').textContent='Review the draft in Messages before sending.';
     const instructions='You can send photos to our Framelee! Text a picture to '+number+
-      ' from this phone. Add a short caption if you like.'+
-      ($('storeChoices').hidden?' Your photo will appear on our family’s TVs.':
-        ' For our Amazon Appstore TV, first read framelee.com/terms and send FRAMELEE AGREE to the frame in a separate text. Send FRAMELEE OFF to withdraw. Existing screens still receive photos.');
+      ' from this phone. Add a short caption if you like. Private screens can show your photos. '+
+      'Ask me for a private review link to choose what to share on family TV apps. '+
+      'Text FRAMELEE OFF to the frame to stop sharing linked photos. Read framelee.com/help#family-tv-sharing.';
     $('senderInstructions').textContent=instructions;
     const draft=$('senderDraft');
     draft.closest('section').hidden=!number || !phone.test(entry.number);

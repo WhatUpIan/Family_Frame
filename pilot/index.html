@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="./operations.css">
 <link rel="stylesheet" href="./inbox.css">
 <link rel="stylesheet" href="./plans.css">
+<link rel="stylesheet" href="./family.css">
 </head>
 <body>
 <header>
@@ -89,6 +90,7 @@
   <button class="plain" id="savePhotoContact">Save frame contact</button>
   <p class="hint" role="status" id="copyStatus"></p>
   <p id="sendHint" class="hint">Check your number under Approved senders. Once you’ve sent the photo, refresh the gallery.</p>
+  <p id="familyText" class="hint" hidden>For family TV apps, you can review photos with a private invitation from the owner. Text <strong>FRAMELEE OFF</strong> to stop sharing linked photos. <a href="{{site}}/help#family-tv-sharing" target="_blank" rel="noopener">How sharing works</a></p>
   <p id="storeText" class="hint" hidden>For Amazon Appstore TVs, read the <a href="{{site}}/terms" target="_blank" rel="noopener">content rules</a> and send <strong>FRAMELEE AGREE</strong> as a separate text first. Send <strong>FRAMELEE OFF</strong> to withdraw.</p>
 </dialog>
 <dialog id="senderEditor" aria-labelledby="senderHeading">
@@ -128,7 +130,11 @@
   <button id="studioTab" aria-controls="studio">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg><span id="studioName">Frame mode</span>
   </button>
+  <button id="sharingTab" aria-controls="sharing" hidden>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C7 17 2 14 2 8a5.4 5.4 0 0 1 10-3 5.4 5.4 0 0 1 10 3c0 6-5 9-10 13Z"/></svg>Family TV sharing
+  </button>
 </nav>
+{{family}}
 <div id="adminStats"></div>
 <div id="adminPanels" hidden>
   {{inbox}}
@@ -306,11 +312,15 @@
 <label>8-digit TV code<input id="digits" inputmode="numeric" autocomplete="off" placeholder="0000 0000" pattern="[0-9]{4} ?[0-9]{4}" required></label>
 <label>TV name<input id="deviceName" value="Living room" required maxlength="40"></label>
 <div id="storePair" hidden>
-  <p>Amazon Appstore screens show only new photos and slides shared with permission. Check your TV code again before connecting.</p>
+  <p id="pairRules"></p>
   <label class="check"><input type="checkbox" autocomplete="off" id="storePairAgree"><span>I accept the <a href="{{site}}/terms" target="_blank" rel="noopener">content rules</a> and have read the <a href="{{site}}/privacy" target="_blank" rel="noopener">privacy policy</a>.</span></label>
 </div>
-<button>Connect TV</button></form>
+<button id="connectTV">Connect TV</button></form>
+<button id="pairOnTV" class="outline" hidden>Review and agree on this TV</button>
+<button id="pairCancel" class="plain" hidden>Cancel</button>
 <p id="pairStatus" role="status"></p>
+<button id="pairCancelTV" class="outline" hidden>Cancel TV request</button>
+<a id="pairSharing" href="#sharing" hidden>Review existing photos</a>
 <a href="{{portal}}/tv.zip" download id="zip">Download Roku 2.5 ZIP ↓</a>
 <p class="hint">Install the ZIP on your Roku using the developer installer, then open Family Frame and scan the QR code. Each TV gets its own code. <a {{publicOnly}} href="{{site}}/devices#setup" target="_blank" rel="noopener">Roku setup guide ↗</a></p></section>
 <section id="stylePanel" class="panel pad" hidden>
@@ -381,6 +391,7 @@
 <script src="./removal.js"></script>
 <script src="./senders.js"></script>
 <script src="./plans.js"></script>
+<script src="./family.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

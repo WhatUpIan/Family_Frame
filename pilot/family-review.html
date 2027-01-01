@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<script src="./family-review.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101010">
+<title>Private photo review · Framelee</title>
+<link rel="icon" href="./brand/icon-orange.svg">
+<link rel="stylesheet" href="./brand/base.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./family.css">
+<script defer src="./family.js"></script>
+</head>
+<body class="familyReview">
+<header>
+  <span class="brand"><img src="./brand/wordmark-on-dark.svg" alt="Framelee" width="708" height="140"></span>
+  <span>Private review</span>
+</header>
+<main>
+  <h1 id="reviewTitle" tabindex="-1">Family TV sharing</h1>
+  <noscript>Open this link in a browser with JavaScript enabled to review the invitation.</noscript>
+  <div class="panel pad" id="reviewStart" hidden>
+    <h2>Invited to review photos?</h2>
+    <p>Open this one-time review only if you know the family owner and expected a link. You’ll match a code with them before seeing any photos.</p>
+    <p>Keep this page open. Reloading or leaving after you start will require a new invitation.</p>
+    <button id="reviewOpen">Open review</button>
+  </div>
+  <section class="panel pad" id="reviewWaiting" hidden>
+    <h2 tabindex="-1" id="reviewMatch">Match your code</h2>
+    <p>Show these six digits directly to the family owner. Ask them to enter the code in Family TV sharing. Don’t forward it to anyone else.</p>
+    <strong id="reviewCode"></strong>
+    <p id="reviewDeadline" role="status"></p>
+    <button class="outline" id="reviewCheck">Check again</button>
+  </section>
+  <section class="panel pad" id="reviewChoices" hidden aria-labelledby="reviewHeading">
+    <div class="familyHeading">
+      <h2 id="reviewHeading" tabindex="-1">Your choices</h2>
+      <p id="reviewExpires"></p>
+    </div>
+    <p>Choose photos for this family’s connected Framelee TV apps. Unchecked private photos will be declined. For photos already shared, check <strong>Stop sharing</strong> to withdraw.</p>
+    <div class="familyHeading">
+      <p id="reviewCount" role="status"></p>
+      <button class="outline" id="reviewAll">Select all private photos</button>
+    </div>
+    <div id="reviewGrid" class="familyGrid" role="group" aria-labelledby="reviewHeading"></div>
+    <div id="reviewNumber" hidden>
+      <label class="check"><input id="reviewFuture" type="checkbox" autocomplete="off"><span id="reviewNumberLabel"></span></label>
+      <p class="hint">This optional choice affects future photo texts only. Earlier decisions and separate Amazon-only text permissions stay as they are.</p>
+    </div>
+    <div id="reviewRulesBox">
+      <p id="reviewRules"></p>
+      <p class="hint">Your agreement is saved once per family for the current rules. <a href="/terms#family-tv-sharing" target="_blank" rel="noreferrer">Read the rules</a></p>
+      <label class="check" id="reviewAgreement"><input id="reviewAgree" type="checkbox" autocomplete="off">I agree to these rules for this family.</label>
+      <label class="check"><input id="reviewPermission" type="checkbox" autocomplete="off"><span id="reviewPermissionText"></span></label>
+    </div>
+    <button id="reviewSubmit">Review choices</button>
+    <dialog id="reviewConfirmation" aria-labelledby="reviewConfirmTitle" aria-describedby="reviewSummary">
+      <h2 id="reviewConfirmTitle">Save these choices?</h2>
+      <p id="reviewSummary"></p>
+      <p>Saving ends this review. Photos stay in the gallery and on existing private screens.</p>
+      <div class="familyActions">
+        <button class="outline" id="reviewBack" autofocus>Go back</button>
+        <button id="reviewConfirm">Save choices</button>
+      </div>
+    </dialog>
+  </section>
+  <section class="panel pad" id="reviewClosed" hidden>
+    <h2 tabindex="-1">This review is closed</h2>
+    <p id="reviewReason"></p>
+    <p>Ask the family owner for a new private link. If you can’t get one, <a href="/contact?topic=privacy" rel="noreferrer">contact privacy support</a>.</p>
+  </section>
+  <section class="panel pad" id="reviewDone" hidden>
+    <h2 tabindex="-1">Choices saved</h2>
+    <p id="reviewResult"></p>
+    <p>Connected TV apps update on refresh. You can close this page.</p>
+  </section>
+  <p role="status" id="reviewNotice"></p>
+  <div class="familyFooter">
+    <h3>Changing your mind</h3>
+    <p>Ask for a fresh invitation to change a decision. For photos linked to your number, text <strong>FRAMELEE OFF</strong> to the same Personal frame to stop sharing. This doesn’t delete photos from the gallery or existing private screens.</p>
+    <p>After a link expires or you leave the family, privacy support can verify a request for withdrawal or removal. Don’t send private links, codes or harmful images.</p>
+    <a href="/contact?topic=privacy" target="_blank" rel="noreferrer">Report a concern</a>
+    <a href="/privacy#family-tv-sharing" target="_blank" rel="noreferrer">Privacy</a>
+    <a href="/terms#family-tv-sharing" target="_blank" rel="noreferrer">Rules</a>
+  </div>
+</main>
+</body>
+</html>

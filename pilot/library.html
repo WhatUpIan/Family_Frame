@@ -14,6 +14,11 @@
     </button>
   </div>
   <div id="libraryUpload" hidden>
+    <div id="uploadSharing">
+      <p class="hint" id="uploadScope">Uploads stay off family TV apps unless you choose to share them.</p>
+      <label class="check" id="uploadChoice" hidden><input type="checkbox" id="familyUpload" autocomplete="off" disabled><span>Share this batch on family TV apps. I have permission to share these photos and captions and know of no objection.</span></label>
+      <button type="button" id="uploadRules" class="plain" hidden>Review family sharing rules</button>
+    </div>
     <input type="file" id="photoFiles" accept="image/jpeg,image/png,image/webp" multiple hidden>
     <button id="fileDrop" aria-describedby="uploadFormats">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
@@ -99,6 +104,7 @@
       </label>
       <p class="hint">Leave this blank to clear the caption.</p>
       <p id="captionError" class="libraryError" role="alert"></p>
+      <p class="hint">Changing a caption can stop sharing on TV apps. Review the photo again in Family TV sharing.</p>
       <div class="dialogButtons">
         <button type="button" id="cancelCaption" class="plain">Cancel</button>
         <button id="saveCaption">Save caption</button>

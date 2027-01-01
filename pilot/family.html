@@ -1,0 +1,100 @@
+<p class="panel pad" id="sharingUnavailable" role="status" hidden>Family TV sharing is available in a Personal frame. Your current mode hasn’t changed. <a href="{{site}}/help#family-tv-sharing">Get help</a></p>
+<section id="sharing" aria-labelledby="familyTitle" hidden>
+  <div class="panel pad familyIntro">
+    <small id="familyName"></small>
+    <div class="familyHeading">
+      <h2 id="familyTitle" tabindex="-1">Family TV sharing</h2>
+      <button class="plain" id="familyRefresh">Refresh</button>
+    </div>
+    <p id="familyCounts"></p>
+    <p>Choose saved photos for Framelee TV apps, including the Fire TV preview. No new uploads or texts needed.</p>
+    <div class="familyActions" id="familyActions" hidden>
+      <button id="familyReview" aria-controls="familyPicker">Review photos</button>
+      <button id="familyInvite" class="outline" aria-controls="familyPicker">Invite a family member</button>
+      <button id="familyManage" class="outline" aria-controls="familyPicker">Manage sharing</button>
+    </div>
+    <p id="familyStatus" role="status" tabindex="-1"></p>
+    <div id="familyAgreement" hidden>
+      <h3>One agreement for this family</h3>
+      <p id="familyRules"></p>
+      <p class="hint">Agree once for the current rules. Each TV pairs separately. Agreeing doesn’t select any photos.</p>
+      <div class="familyActions">
+        <a href="{{site}}/terms#family-tv-sharing" target="_blank" rel="noopener">Read the rules</a>
+        <a href="{{site}}/privacy#family-tv-sharing" target="_blank" rel="noopener">Privacy</a>
+        <button id="familyAgree">I agree</button>
+      </div>
+      <div id="familyScreens"></div>
+    </div>
+    <p class="hint" id="familyAgreed" hidden>Agreement saved for this family. <a href="{{site}}/terms#family-tv-sharing" target="_blank" rel="noopener">Read the rules</a></p>
+  </div>
+
+  <section id="familyHandoff" class="panel pad" hidden aria-labelledby="handoffHeading">
+    <div class="familyHeading">
+      <h3 id="handoffHeading" tabindex="-1">Private review link</h3>
+      <button class="plain" id="familyDismiss">Hide link</button>
+    </div>
+    <div class="familyDelivery">
+      <img id="familyQR" alt="Private QR code to open this review" width="224" height="224">
+      <div>
+        <p id="familyFor"></p>
+        <p class="hint">Show this QR code or copy the link privately. No message was sent. The link opens once and can’t be retrieved after you leave this view.</p>
+        <label>Private link<input id="familyLink" readonly autocomplete="off" spellcheck="false"></label>
+        <button id="familyCopy">Copy link</button>
+        <p id="familyCopyStatus" role="status"></p>
+      </div>
+    </div>
+  </section>
+  <section id="familyOpen" class="panel pad" hidden aria-labelledby="requestsHeading">
+    <h3 id="requestsHeading" tabindex="-1">Active invitations</h3>
+    <p class="hint">Verify the person directly before opening any photos. Never rely on a display name alone.</p>
+    <div id="familyRequests"></div>
+  </section>
+
+  <section id="familyPicker" class="panel pad" aria-labelledby="familyTask" hidden>
+    <div class="familyHeading">
+      <h3 id="familyTask" tabindex="-1"></h3>
+      <button class="plain" id="familyCancel">Cancel</button>
+    </div>
+    <p id="familyInstructions"></p>
+    <div id="familyRecipient" hidden>
+      <label>Approved family member<select id="familyMember" autocomplete="off"></select></label>
+      <p id="familyNoMembers" hidden>Add a trusted sender under <button id="familySenders" class="plain">Senders</button> first.</p>
+      <label class="check" id="familyNumber" hidden><input type="checkbox" id="familyConfirmNumber" autocomplete="off"><span id="familyNumberText"></span></label>
+    </div>
+    <div id="familyBrowse">
+      <div class="familyFilters">
+        <label>Find photos<input id="familySearch" type="search" placeholder="Caption or sender" maxlength="100" autocomplete="off"></label>
+        <label>Show<select id="familyFilter" autocomplete="off">
+          <option value="all">All photos</option>
+          <option value="eligible">Available to select</option>
+          <option value="private">Private screens only</option>
+          <option value="family">Family TV apps</option>
+          <option value="amazon">Amazon only</option>
+        </select></label>
+      </div>
+      <div class="familyHeading">
+        <p id="familyMatches" role="status"></p>
+        <button id="familySelectAll" class="outline">Select all available</button>
+      </div>
+      <p class="hint">Select up to 100 on this page. Changing the page, filter or search clears your choices.</p>
+      <div id="familyGrid" class="familyGrid" role="group" aria-labelledby="familyTask"></div>
+      <div id="familyPages" class="familyActions" hidden>
+        <button class="outline" id="familyPrevious">Previous</button>
+        <button class="outline" id="familyNext">Next</button>
+      </div>
+      <div class="familyDecision">
+        <label class="check" id="familyCheck"><input type="checkbox" id="familyPermission" autocomplete="off"><span id="familyPermissionText"></span></label>
+        <button id="familyRead" class="plain" hidden>Review the rules first ↑</button>
+        <div class="familyHeading">
+          <strong id="familyPicked" role="status"></strong>
+          <button id="familyApply" disabled></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="familyFooter">
+    <p>Stopping sharing keeps photos in your gallery and on existing private screens. Connected TV apps update on refresh. An offline TV may still show a saved photo.</p>
+    <a href="{{site}}/help#family-tv-sharing" target="_blank" rel="noopener">Sharing help</a>
+    <a href="{{site}}/contact?topic=privacy" target="_blank" rel="noopener">Report a concern</a>
+  </div>
+</section>

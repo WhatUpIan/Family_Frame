@@ -1,8 +1,12 @@
 const $ = id => document.getElementById(id);
 const storeTerms='2026-12';
+let pairOffer=null;
 const blockNotice='Block this guest on this Business frame? This discards their pending photos, moves their published photos to Removed photos and prevents new submissions from this number. Contact support to undo the block.';
 function resetStorePair(){
-  $('storePair').hidden=true;
+  pairOffer=null;
+  $('storePair').hidden=$('pairOnTV').hidden=$('pairCancel').hidden=$('pairSharing').hidden=true;
+  $('pairRules').textContent='';
+  $('connectTV').textContent='Connect TV';
   $('storePairAgree').checked=$('storePairAgree').required=false;
 }
 function showStoreChoices(on){
@@ -14,6 +18,12 @@ let pendingHome=null, pendingRequest=null, requestId=crypto.randomUUID(), invite
 let activation=/^#invite=([A-Za-z0-9_-]{43})$/.exec(location.hash);
 if(activation)history.replaceState(null,'',location.pathname);
 const scanned = /^#pair=([0-9]{8})$/.exec(location.hash);
+const sharingLink=location.hash==='#sharing';
+let revealSharing=sharingLink;
+if(sharingLink){
+  $('greeting').textContent='Family TV sharing';
+  $('welcome').textContent='Sign in to choose photos already in your family gallery. You can review them before or after pairing a TV.';
+}
 if (scanned) {
   $('digits').value = scanned[1];
   $('welcome').textContent = 'Sign in with your password or invitation first. We saved the 8-digit TV code for the next step.';
@@ -49,15 +59,20 @@ function action(fn) {
     try { await fn(); } catch(e) { error(e); } finally { button.disabled = false; }
   };
 }
-async function api(path, method='GET', data, binary=false) {
+async function api(path, method='GET', data, binary=false, sharing) {
   const file=data instanceof Blob;
   const headers={'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'};
   if(profile.context) headers['X-Frame-Context']=profile.context;
   if(frameMode) headers['X-Frame-Mode']=frameMode;
-  const contribution = (method==='POST' && /^\/(library\/upload|business\/promotions|business\/review\/[0-9a-f]{48})(\?|$)/.test(path))
-    || (method==='PUT' && path==='/business/logo')
-    || (method==='PATCH' && path.startsWith('/library/photos/'));
-  if(contribution && !$('storeChoices').hidden && $('storeShare').checked)headers['X-Framelee-Terms']=storeTerms;
+  if(path==='/pair/approve')headers['X-Framelee-Pair']='family';
+  if(sharing && method==='POST' && path.startsWith('/library/upload?')){
+    headers['X-Framelee-Family']=sharing.version;
+    headers['X-Framelee-Family-Context']=sharing.context;
+    headers['X-Framelee-Permission']='true';
+  }
+  const contribution = (method==='POST' && /^\/business\/(promotions|review\/[0-9a-f]{48})(\?|$)/.test(path))
+    || (method==='PUT' && path==='/business/logo');
+  if(frameMode==='business' && contribution && !$('storeChoices').hidden && $('storeShare').checked)headers['X-Framelee-Terms']=storeTerms;
   const result = await fetch("."+path, {method,headers,body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
@@ -69,6 +84,7 @@ async function api(path, method='GET', data, binary=false) {
     const problem=new Error(result.status===401 ? 'Check your sign-in details. If your session expired, reload to sign in.' :
       result.status===422 ? 'Check your entries and try again.' : typeof detail==='string' ? detail : 'Request failed. Try again.');
     problem.status=result.status;
+    problem.detail=detail;
     throw problem;
   }
   return binary ? result.blob() : result.json();
@@ -108,10 +124,11 @@ function invite(data,contact='') {
   window.scrollTo(0,0);
   $('copy').focus({preventScroll:true});
 }
-let section=scanned?'televisions':'gallery';
-const tabs={gallery:'photosTab',people:'peopleTab',review:'reviewTab',televisions:'tvTab',studio:'studioTab'};
+let section=scanned?'televisions':sharingLink?'sharing':'gallery';
+const tabs={gallery:'photosTab',people:'peopleTab',review:'reviewTab',televisions:'tvTab',studio:'studioTab',sharing:'sharingTab'};
 const studio=frameStudio();
 const library=frameLibrary();
+const family=frameSharing();
 const security=frameSecurity();
 const access=frameAccess();
 const operations=frameOperations();
@@ -158,6 +175,7 @@ $('installNow').onclick=async()=>{
 let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
 function clearFrame(){
   plans?.reset();
+  family.reset();
   resetStorePair();
   showStoreChoices(false);
   ++refreshRun;
@@ -178,14 +196,34 @@ function clearFrame(){
   clearPhotos();
 }
 function showSection(next){
+  const requested=next==='sharing';
+  const available=!admin && frameMode==='personal';
+  $('sharingTab').hidden=$('familyText').hidden=!available;
+  $('sharingUnavailable').hidden=!requested || available;
+  if(requested && !available)next='gallery';
+  if(section!==next){
+    resetStorePair();
+    $('pairStatus').textContent='';
+  }
   section=next;
   for(const [id,tab] of Object.entries(tabs)){
     $(id).hidden=admin ? id!=='people' : id!==section;
     $(tab).setAttribute('aria-pressed',id===section);
   }
   if(!admin && next==='televisions')displays.check();
+  family.show(available?next:'');
+  if(!requested && location.hash==='#sharing')history.replaceState(null,'',location.pathname);
 }
-for(const [id,tab] of Object.entries(tabs)) $(tab).onclick=()=>showSection(id);
+function focusSharing(){
+  const target=$('sharing').hidden?$('sharingUnavailable'):$('sharing');
+  if(target.hidden || !$('backup').hidden)return;
+  revealSharing=false;
+  target.scrollIntoView({block:'start'});
+}
+for(const [id,tab] of Object.entries(tabs)) $(tab).onclick=()=>{
+  showSection(id);
+  if(id==='sharing')history.replaceState(null,'','#sharing');
+};
 $('frameSettings').onclick=()=>{
   showSection('televisions');
   $('tvTab').focus();
@@ -198,7 +236,9 @@ $('enrollJump').onclick=()=>{
 $('addPhotos').onclick=()=>{
   $('copyStatus').textContent='';
   $('sendPhoto').showModal();
+  if(frameMode==='personal')family.uploadChoices();
 };
+$('sendPhoto').addEventListener('close',()=>family.clearUpload());
 $('closeSend').onclick=()=>$('sendPhoto').close();
 $('copyNumber').onclick=async()=>{
   try {
@@ -306,7 +346,7 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   if(a.role==='admin' && a.original) {
     operator=true;
-    if(scanned && !frameKey && a.homes.some(h=>h.id==='original' && h.status!=='unavailable')){
+    if((scanned || sharingLink) && !frameKey && a.homes.some(h=>h.id==='original' && h.status!=='unavailable')){
       mine=true;
       a=await api('/account?mine=true');
     }
@@ -314,11 +354,12 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   const nextKey=[a.role,a.number,a.mode].join('/');
   if(nextKey!==frameKey){
+    family.reset();
     plans?.reset();
     resetStorePair();
     showStoreChoices(false);
   }
-  showStoreChoices(a.role==='owner' && a.store_screens);
+  showStoreChoices(a.role==='owner' && a.mode==='business' && a.store_screens);
   if(frameKey && nextKey!==frameKey){
     removed.clear();
     operations.reset();
@@ -395,6 +436,7 @@ async function renderPortal(run,keep){
   plans?.setup(a);
   $('phoneShortcut').hidden=installed;
   $('title').textContent=admin?'Frame overview':a.name;
+  $('familyName').textContent=!admin && !business?a.name+' · Personal':'';
   const businessCount=admin?a.homes.filter(h=>h.mode==='business').length:0;
   const personalCount=admin?a.homes.filter(h=>h.mode==='personal').length:0;
   $('summary').textContent=admin?a.homes.length+' of '+a.limit+' frames enrolled · '+personalCount+' Personal · '+businessCount+' Business'+
@@ -469,6 +511,7 @@ async function renderPortal(run,keep){
   if(!$('list').children.length) $('list').textContent=admin?'Add your first pilot household.':'Add the people who can send photos.';
   if(!admin)await photos(keep,run);
   if(run===refreshRun)galleryMark=mark?.revision||'';
+  if(run===refreshRun && revealSharing)focusSharing();
 }
 function canUpdate(){
   return !document.hidden && !$('portal').hidden && !admin && !refreshing && !library.busy() &&
@@ -527,7 +570,12 @@ async function checkSession(){
 }
 try{
   sessionChannel=new BroadcastChannel('framelee-login');
-  sessionChannel.onmessage=checkSession;
+  sessionChannel.onmessage=async()=>{
+    family.reset();
+    resetStorePair();
+    await checkSession();
+    if(!leaving && !$('portal').hidden)showSection(section);
+  };
 }catch{} // Tab focus still provides a check when storage is restricted.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession();});
 window.addEventListener('focus',checkSession);
@@ -553,7 +601,7 @@ function mode(next) {
   $('forgot').hidden=reset;
   $('welcome').hidden=reset;
   $('error').hidden=true;
-  $('greeting').textContent=reset?'Recover login':scanned?'Connect your TV':'Welcome home.';
+  $('greeting').textContent=reset?'Recover login':scanned?'Connect your TV':sharingLink?'Family TV sharing':'Welcome home.';
 }
 $('mode').onclick=()=>mode(loginMode==='family'?'email':'family');
 $('forgot').onclick=()=>mode('reset');
@@ -579,6 +627,7 @@ function clearRecovery(){
 $('secured').onclick=()=>{
   clearRecovery();
   if(!$('openFailed').hidden)$('retryPortal').focus();
+  else if(revealSharing)focusSharing();
   else if(!$('portal').hidden)$(admin?'reloadHomes':'addPhotos').focus();
 };
 async function openPortal(){
@@ -729,29 +778,74 @@ async function household(a,run){
   if(run===refreshRun)removed.draw(trash);
 }
 $('mine').onclick=action(async()=>{mine=true;$('add').reset();await refresh()});
-$('organize').onclick=action(async()=>{mine=false;$('add').reset();await refresh()});
-$('digits').addEventListener('input',resetStorePair);
-$('pairForm').onsubmit=action(async()=>{
+$('organize').onclick=action(async()=>{
+  family.reset();
+  resetStorePair();
+  showSection('gallery');
+  mine=false;
+  $('add').reset();
+  await refresh();
+});
+function discardPair(){
+  resetStorePair();
+  $('pairStatus').textContent='';
+}
+for(const id of ['digits','deviceName'])$(id).addEventListener('input',discardPair);
+$('pairCancel').onclick=()=>{discardPair();$('digits').focus();};
+async function submitPair(onTV=false){
   const code=$('digits').value.replace(/ /g,'');
   const name=$('deviceName').value.trim();
-  if(!confirm('Does your own TV show '+code+'? Confirm to share this gallery with '+name+'.'))return;
-  const terms=!$('storePair').hidden && $('storePairAgree').checked?storeTerms:undefined;
+  const offer=pairOffer, key=frameKey;
+  if(onTV && !offer?.remote)return;
+  const prompt=onTV?'Allow someone with the remote to agree for you on '+name+'? This won’t select photos.':
+    'Confirm to connect '+name+' to this frame.';
+  if(!confirm('Does your own TV show '+code+'? '+prompt))return;
+  const form={code,name,mode:frameMode};
+  if(offer){
+    if(!onTV && !$('storePairAgree').checked)return;
+    Object.assign(form,{context:offer.context,version:offer.version,agreement:onTV?'tv':'phone'});
+  }else if(!$('storePair').hidden && $('storePairAgree').checked)form.terms=storeTerms;
+  const current=()=>key===frameKey && offer===pairOffer && section==='televisions' && !leaving &&
+      code===$('digits').value.replace(/ /g,'') && name===$('deviceName').value.trim();
+  $('pairForm').inert=$('pairOnTV').inert=true;
+  let result;
   try{
-    await api('/pair/approve','POST',{code,name,mode:frameMode,terms});
+    result=await api('/pair/approve','POST',form);
   }catch(e){
-    if(e.status!==428)throw e;
-    $('storePair').hidden=false;
+    if(!current())return;
+    resetStorePair();
+    if(e.status!==428){$('pairStatus').textContent=e.message;return;}
+    if(frameMode==='personal' && e.detail?.version && e.detail.context && e.detail.rules){
+      pairOffer=e.detail;
+      $('pairRules').textContent=pairOffer.rules;
+      $('pairOnTV').hidden=!pairOffer.remote;
+      $('connectTV').textContent='Agree and connect';
+      $('pairStatus').textContent='Agree once for this family. Connecting a TV doesn’t select any photos.';
+    }else{
+      $('pairRules').textContent='Amazon Appstore screens show contributions shared with permission. Check your TV code again before connecting.';
+      $('pairStatus').textContent=e.message;
+    }
+    $('storePair').hidden=$('pairCancel').hidden=false;
     $('storePairAgree').required=true;
-    $('pairStatus').textContent=e.message;
-    $('storePairAgree').focus();
+    queueMicrotask(()=>$('storePairAgree').focus());
     return;
+  }finally{
+    $('pairForm').inert=$('pairOnTV').inert=false;
   }
-  if(terms)showStoreChoices(true);
+  if(!current())return;
+  if(form.terms && frameMode==='business')showStoreChoices(true);
   resetStorePair();
   $('digits').value='';
+  if(result.request){
+    family.watchPair(result,offer,name);
+    return;
+  }
   $('pairStatus').textContent='Approved. Your TV should start in a few seconds.';
+  $('pairSharing').hidden=frameMode!=='personal';
   setTimeout(()=>{displays.check();plans?.check();},4500);
-});
+}
+$('pairForm').onsubmit=action(()=>submitPair());
+$('pairOnTV').onclick=action(()=>submitPair(true));
 $('preferences').onsubmit=action(async()=>{
   const settings=Object.fromEntries(Object.keys(choices).map(k=>[k,$(k).selectedIndex]));
   await api('/style','PUT',settings);
@@ -817,7 +911,11 @@ function setupFlow(a){
 }
 if(scanned)$('greeting').textContent='Connect your TV';
 window.addEventListener('hashchange',()=>{
-  if(/^#(invite|pair)=/.test(location.hash))location.reload();
+  if(/^#(invite|pair)=/.test(location.hash) || (location.hash==='#sharing' && (admin || refreshing || $('portal').hidden)))location.reload();
+  else if(location.hash==='#sharing'){
+    showSection('sharing');
+    focusSharing();
+  }
 });
 if(activation){
   mode('activate');

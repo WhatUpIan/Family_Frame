@@ -23,10 +23,10 @@ function frameLibrary(){
   function busy(){
     return Boolean(operation || opened('albumEditor') || opened('captionEditor') || opened('sendPhoto') || opened('zipOptions'));
   }
-  function request(path,method='GET',data,binary=false){
+  function request(path,method='GET',data,binary=false,sharing){
     if(!info) throw new Error('Refresh to see the current frame.');
     const join = path.includes('?')?'&':'?';
-    return api('/library'+path+join+'context='+encodeURIComponent(info.context),method,data,binary);
+    return api('/library'+path+join+'context='+encodeURIComponent(info.context),method,data,binary,sharing);
   }
   function message(id,text='',failed=false){
     $(id).textContent=text;
@@ -43,6 +43,8 @@ function frameLibrary(){
     }
     $('albumChoices').inert=$('albumOrder').inert=waiting;
     $('fileDrop').disabled=waiting || info.low_space || info.used>=info.limit;
+    $('familyUpload').disabled=waiting || $('uploadChoice').hidden;
+    $('uploadRules').disabled=waiting;
     if(choosing)selectionSummary();
   }
   for(const id of ['captionEditor','albumEditor','zipOptions'])$(id).oncancel=e=>{if(operation)e.preventDefault();};
@@ -479,6 +481,7 @@ function frameLibrary(){
   async function upload(files){
     if(!info || operation || !files.length || $('fileDrop').disabled)return;
     const token=operation=batch={context:info.context};
+    const sharing=family.takeUpload();
     clearUploads();
     availability();
     $('stopUploads').disabled=false;
@@ -493,13 +496,13 @@ function frameLibrary(){
           if(file.size>10*1024**2)throw new Error('Choose a photo up to 10 MB.');
           if(!file.size || (file.type && !['image/jpeg','image/png','image/webp'].includes(file.type)))
             throw new Error('Choose a JPEG, PNG or WebP.');
-          await request('/upload','POST',file);
+          await request('/upload','POST',file,false,sharing);
           added++;
         }catch(e){
           if(!valid(token))return;
           failed++;
           $('uploadResults').append(node('li',file.name+' — '+e.message));
-          if([401,403,409,412,507].includes(e.status))token.stop=true;
+          if([401,403,409,412,428,507].includes(e.status))token.stop=true;
         }
         if(valid(token))$('uploadProgress').value=index+1;
       }
@@ -871,5 +874,6 @@ function frameLibrary(){
     const note=await syncDashboard(token);
     if(valid(token))message('libraryStatus','Album deleted. All photos are still in your library.'+note);
   },'albumError');
-  return {setup,filter,select,busy,reset,thumbnail};
+  const reviewPhoto=view=>request('/photos/'+view+'/thumbnail','GET',undefined,true);
+  return {setup,filter,select,busy,reset,thumbnail,reviewPhoto};
 }

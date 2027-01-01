@@ -260,7 +260,14 @@ def build(original=None, storage=None, password=None):
     @app.get("/")
     def index():
         return links.page(HERE / "index.html", origin, prefix,
-                          fragments=("library","venue","displays","security","operations","inbox"))
+                          fragments=("library","venue","displays","security","operations","inbox","family"))
+
+    @app.get("/family-review")
+    def review_page():
+        # All resources and links on this page stay on this origin. The invitation
+        # fragment and review credentials never appear in an HTTP request URL.
+        return links.page(HERE / "family-review.html", "", prefix,
+                          headers={"X-Robots-Tag":"noindex, nofollow"})
 
     def include_asset(name):
         @app.get("/"+name)
@@ -271,7 +278,7 @@ def build(original=None, storage=None, password=None):
     for name in ("ui.js","studio.js","style.css","library.js","library.css","venue.js","venue.css",
                  "displays.js","displays.css","staff.js","staff.css","security.js","security.css",
                  "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js",
-                 "plans.js","plans.css"):
+                 "plans.js","plans.css","family.js","family.css","family-review.js"):
         include_asset(name)
 
     app.mount("/brand", StaticFiles(directory=HERE / "brand"), name="brand")

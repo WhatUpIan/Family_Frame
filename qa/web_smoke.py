@@ -241,12 +241,21 @@ def store_permissions(page,api):
         return api.get("/manage/slides",headers=bearer(token)).raise_for_status().json()["photos"]
     assert not available()
     page.locator("#photosTab").click()
-    expect(page.locator("#storeShare")).not_to_be_checked()
-    page.locator("#storeShare").check()
+    expect(page.locator("#storeShare")).to_be_hidden()
     page.locator("#addPhotos").click()
-    page.locator("#photoFiles").set_input_files(BRAND / "friends.jpg")
+    grant = page.locator("#familyUpload")
+    expect(grant).to_be_enabled()
+    expect(grant).not_to_be_checked()
+    grant.check()
+    page.locator("#photoFiles").set_input_files([BRAND / "friends.jpg", BRAND / "family.jpg"])
     page.locator("#viewUploads").click()
-    assert len(available()) == 1
+    assert len(available()) == 2
+    page.locator("#addPhotos").click()
+    expect(grant).to_be_enabled()
+    expect(grant).not_to_be_checked()
+    page.locator("#photoFiles").set_input_files(BRAND / "cafe.jpg")
+    page.locator("#viewUploads").click()
+    assert len(available()) == 2
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 

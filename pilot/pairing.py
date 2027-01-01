@@ -136,7 +136,7 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, identi
         qrcode.make(base()+"/#pair="+code, box_size=7, border=4).convert("RGB").save(data, format="PNG")
         return Response(data.getvalue(), media_type="image/png")
 
-    def personal_pair(page, challenge, body):
+    def personal_pair(page, challenge, body, request):
         if (body.agreement or body.context is not None) and body.context != page.context:
             raise HTTPException(409, "Your family or login changed. Refresh to continue.")
         if body.agreement or body.version is not None:
@@ -154,6 +154,11 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, identi
             remote = family_tv.remote_allowed(page, challenge)
             if body.agreement=="tv" and remote:
                 return family_tv.issue(page, challenge=challenge)
+            # An already open 4.0 tab can only display string instructions.
+            # Its original 1.0.1 completion above never grants family permission.
+            if (request.headers.get("X-Frame") == "portal" and "authorization" not in request.headers
+                    and request.headers.get("X-Framelee-Pair") != "family"):
+                raise HTTPException(428, "Refresh this dashboard to review the family sharing rules and connect your TV.")
             raise HTTPException(428, dict(context=page.context,version=family.VERSION,
                                          rules=family.RULES,remote=remote))
         return {"ok":True}
@@ -182,7 +187,7 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, identi
                     raise HTTPException(409, "Frame mode changed. Refresh and check this TV before pairing.")
                 users.execute("UPDATE challenges SET name=? WHERE secret=?", (body.name.strip(),row["secret"]))
                 if row["store"] and mode=="personal":
-                    return personal_pair(family.owner_page(users, db, home, user[0]), row, body)
+                    return personal_pair(family.owner_page(users, db, home, user[0]), row, body, request)
                 if body.agreement or body.context or body.version:
                     raise HTTPException(409, "Family sharing is unavailable for this screen.")
                 if row["store"] and body.terms != sharing.TERMS:
