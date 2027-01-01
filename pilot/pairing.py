@@ -215,7 +215,14 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, identi
             home = row["home"]
             if not home:
                 if store and row["code"] is None:
-                    return family_tv.pending(db, gallery_for, key)
+                    try:
+                        return family_tv.pending(db, gallery_for, key)
+                    except HTTPException as error:
+                        if error.status_code == 410:
+                            # Persist the terminal result even if the frame later resumes.
+                            family_tv.revoke(db, row)
+                            db.commit()
+                        raise
                 return store_review.exchange(db, key, digest) or {"pending": True}
             token = secrets.token_urlsafe(36)
             number = reserved if home == "original" else db.execute(

@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 import test_family_sharing
 from test_upgrade import bearer
 
@@ -422,6 +424,33 @@ class FamilyTV(unittest.TestCase):
         self.respond(bearer(challenge["secret"])|PREVIEW,grant,status=403)
         self.poll(challenge,410)
         self.assertFalse(self.status()["agreed"])
+
+    def test_terminal_poll_while_paused_retires_only_that_pair_across_resume_and_restart(self):
+        private = self.store.pair(False)
+        previous = self.req("/account?mine=true").json()["devices"]
+        challenge, grant = self.pending()
+        secret = bearer(challenge["secret"])
+        context = self.req("/displays").json()["context"]
+
+        def pause(value):
+            self.req("/displays","PUT",json=dict(context=context,blanked=value))
+
+        pause(True)
+        self.req("/pair/poll","POST",PREVIEW,401)
+        self.req("/pair/poll","POST",bearer(grant["request"])|PREVIEW,410)
+        self.req("/pair/poll","POST",secret|{"X-Framelee-Channel":"roku"},403)
+        pause(False)
+        self.assertEqual(self.poll(challenge)["familyAgreement"]["request"], grant["request"])
+        pause(True)
+        self.poll(challenge,410)
+        pause(False)
+        with closing(TestClient(self.f.build(), base_url="https://example.org")) as client:
+            self.assertEqual(client.post("/manage/pair/poll",headers=secret|PREVIEW).status_code, 410)
+            path = "/manage/family/tv/"+grant["request"]+"/accept"
+            self.assertEqual(client.post(path,headers=secret|PREVIEW).status_code, 403)
+            self.assertFalse(client.get("/manage/family?status_only=true",headers=self.f.admin).json()["agreed"])
+            self.assertEqual(client.get("/manage/account?mine=true",headers=self.f.admin).json()["devices"], previous)
+            self.assertEqual(len(client.get("/manage/feed",headers=private).json()["photos"]), 100)
 
     def test_a_new_version_stale_mode_or_replaced_owner_voids_a_pending_pair(self):
         owner = bearer(self.req("/family-code", "POST").json()["code"])
