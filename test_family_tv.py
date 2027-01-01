@@ -184,18 +184,28 @@ class FamilyTV(unittest.TestCase):
         self.assertFalse(self.status()["agreed"])
         self.assertFalse(self.status(owner)["agreed"])
 
-    def upgraded(self):
+    def rename(self, device, name):
+        displays = self.req("/displays").json()
+        profile = next(s for s in displays["screens"] if s["id"] == device)
+        body = dict(context=displays["context"],revision=profile["revision"],name=name)
+        self.req("/displays/"+device, "PUT", json=body)
+
+    def upgraded(self, name=None):
         tv = self.store.pair() | PREVIEW
         prior = self.family()["screens"]
         listing = self.req("/slides", who=tv).json()
         self.assertNotIn("familyAgreement", listing)
         screens = self.family()["screens"]
         self.assertEqual(len(screens), len(prior)+1)
-        return tv, next(s["id"] for s in screens if s not in prior)
+        device = next(s["id"] for s in screens if s not in prior)
+        if name:
+            self.rename(device, name)
+        return tv, device
 
     def arm(self, screen, who=None, status=200, **changes):
         page = self.status(who)
-        body = dict(screen=screen,context=page["context"],version="family-v1") | changes
+        revision = next((s["revision"] for s in page["screens"] if s["id"] == screen), "")
+        body = dict(screen=screen,context=page["context"],version="family-v1",revision=revision) | changes
         result = self.req("/family/tv", "POST", who, status, json=body).json()
         if status == 200:
             self.assertRegex(result.get("request",""), r"^[0-9a-f]{24}$")
@@ -206,13 +216,35 @@ class FamilyTV(unittest.TestCase):
         body = dict(context=self.status(who)["context"],version="family-v1")
         self.req("/family/tv/"+grant["request"]+"/cancel", "POST", who, status, json=body)
 
+    def test_remote_requires_current_offer_and_unique_eligible_name(self):
+        tv, device = self.upgraded()
+        before = self.status()
+        offered = dict(context=before["context"], version=before["version"], screen=device)
+        self.req("/family/tv", "POST", status=422, json=offered)
+        self.assertEqual(before["screens"][0]["revision"], "")
+        self.rename(device, "Den")
+        self.req("/family/tv", "POST", status=409, json=offered | {"revision":""})
+        offer = self.family()["screens"][0]
+        self.assertRegex(offer["revision"], r"^[0-9a-f]{24}$")
+        other, second = self.upgraded("ＤＥＮ")
+        self.req("/family/tv", "POST", status=409, json=offered | {"revision":offer["revision"]})
+        self.arm(second, status=409)
+        for token in (tv, other):
+            self.assertNotIn("familyAgreement", self.req("/slides", who=token).json())
+        self.rename(second, "Kitchen")
+        self.rename(device, "Garden")
+        self.rename(device, "Den")
+        self.req("/family/tv", "POST", status=409, json=offered | {"revision":offer["revision"]})
+        grant = self.arm(device)
+        self.assertEqual(self.req("/slides", who=tv).json()["familyAgreement"]["request"], grant["request"])
+
     def test_upgraded_amazon_only_shows_one_authorized_request_and_never_a_private_image(self):
         first, device = self.upgraded()
-        second, _ = self.upgraded()
+        second, _ = self.upgraded("Kitchen")
         old, private = self.store.pair(), self.store.pair(False)
         self.assertEqual(len(self.status()["screens"]), 2)
         grant = self.arm(device)
-        self.assertEqual(self.status()["screens"][0], dict(id=device,name="A new TV",pending=False,
+        self.assertEqual(self.status()["screens"][0], dict(id=device,name="A new TV",pending=False,revision="",
                          request=grant["request"],expires=grant["expires"]))
         for who in (second, old|AMAZON, private, first|{"X-Framelee-Family":"old"}):
             other = self.req("/slides", who=who).json()
@@ -222,7 +254,7 @@ class FamilyTV(unittest.TestCase):
         for wrong in (second,private|PREVIEW,old|PREVIEW,self.f.admin|PREVIEW,first|{"X-Framelee-Family":""}):
             self.respond(wrong, grant, status=403)
         self.req("/family/tv", "POST", first, 403, json=dict(
-            context=self.status()["context"],version="family-v1",screen=device))
+            context=self.status()["context"],version="family-v1",screen=device,revision=""))
         self.assertFalse(self.status()["agreed"])
         for path in ("/image/","/slide/"):
             self.req(path+self.f.before[0][0][0], who=first, status=404)
@@ -237,7 +269,7 @@ class FamilyTV(unittest.TestCase):
 
     def test_cancel_decline_expiry_replacement_and_disconnect_end_only_the_authorized_action(self):
         tv, device = self.upgraded()
-        other, second = self.upgraded()
+        other, second = self.upgraded("Kitchen")
         grant = self.arm(device)
         self.cancel(grant)
         self.respond(tv, grant, status=403)

@@ -1,6 +1,7 @@
 """A short, owner-issued Personal agreement for one Amazon screen."""
 import secrets
 import time
+import unicodedata
 from contextlib import closing, contextmanager
 from typing import Literal
 
@@ -19,6 +20,8 @@ RECENT = 300
 
 class Arm(family.Agreement):
     screen: str = Field(pattern=r"^[0-9a-f]{24}$")
+    # An untouched Personal display has no settings row and an empty revision.
+    revision: str = Field(pattern=r"^(?:[0-9a-f]{24})?$")
 
 
 def setup(users):
@@ -78,11 +81,15 @@ def screens(page):
     elif row["secret"]:
         name = page.users.execute("SELECT name FROM challenges WHERE secret=?", (row["secret"],)).fetchone()[0]
         result.append(dict(id=row["id"],name=name,pending=True,request=row["id"],expires=row["expires"]))
-    for device, name, _ in eligible(page):
+    for device, name, revision in eligible(page):
         selected = row and row["device"] == device
-        result.append(dict(id=device,name=name,pending=False,request=row["id"] if selected else None,
+        result.append(dict(id=device,name=name,revision=revision,pending=False,request=row["id"] if selected else None,
                            expires=row["expires"] if selected else None))
     return result
+
+
+def screen_name(name):
+    return " ".join(unicodedata.normalize("NFKC", name).casefold().split())
 
 
 def revoke(users, row):
@@ -199,9 +206,17 @@ def mount(app, registry, owner, gallery_for, digest):
     def arm(request: Request, body: Arm):
         with owner(request, write=True, expected=body.context) as page:
             family.check_version(body.version)
-            for device, _, revision in eligible(page):
-                if device == body.screen:
-                    return issue(page, device=device, revision=revision)
+            # The dashboard identifies the remote by name. Check the exact
+            # offer and any newly ambiguous names under the same write locks.
+            current = list(eligible(page))
+            for device, name, revision in current:
+                if device != body.screen:
+                    continue
+                if revision != body.revision:
+                    raise HTTPException(409, "TV settings changed. Check the name and choose the TV again.")
+                if any(other != device and screen_name(label) == screen_name(name) for other, label, _ in current):
+                    raise HTTPException(409, "Two TVs have the same name. Rename one in TVs & slideshow first.")
+                return issue(page, device=device, revision=revision)
             raise HTTPException(409, "Open the current Amazon preview on this TV and try again.")
 
     @app.post("/family/tv/{key}/cancel")

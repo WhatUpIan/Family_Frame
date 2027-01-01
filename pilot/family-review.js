@@ -37,7 +37,7 @@ function reviewSession(token){
     }
     return path.startsWith('thumbnail/')?response.blob():response.json();
   }
-  function end(reason='This invitation was used, canceled or expired.',result=null){
+  function end(reason='This invitation was used, canceled or expired.',receipt=''){
     if(closed)return;
     closed=true;
     token=session='';
@@ -51,11 +51,9 @@ function reviewSession(token){
     for(const id of ['reviewStart','reviewWaiting','reviewChoices'])el(id).hidden=true;
     for(const id of ['reviewCode','reviewNumberLabel','reviewNotice','reviewSummary'])el(id).textContent='';
     for(const box of document.querySelectorAll('input:checked'))box.checked=false;
-    if(result){
-      el('reviewResult').textContent=result.shared+' shared · '+result.declined+' declined · '+result.withdrawn+' withdrawn.'+
-        (result.future?' Future sharing is on.':'');
-    }else el('reviewReason').textContent=reason;
-    const target=el(result?'reviewDone':'reviewClosed');
+    if(receipt)el('reviewResult').textContent=receipt;
+    else el('reviewReason').textContent=reason;
+    const target=el(receipt?'reviewDone':'reviewClosed');
     target.hidden=false;
     target.querySelector('h2').focus();
   }
@@ -173,16 +171,28 @@ function reviewSession(token){
     const grants=!!(body.share.length || body.future);
     body.agree=grants && !review.agreed && el('reviewAgree').checked;
     body.permission=grants && el('reviewPermission').checked;
+    const kept=review.photos.filter(p=>p.shared).length-body.withdraw.length;
+    const uncertain='We couldn’t confirm your choices. Check with the owner before trying again.';
     submitting=true;
     clearTimeout(timer);
+    // The server decides whether submission was timely. The review deadline
+    // must not cancel a receipt already on its way back to this browser.
+    clearTimeout(alarm);
+    alarm=setTimeout(()=>end(uncertain),30000);
     dialog().close();
     tiles.clear();
     el('reviewChoices').hidden=true;
     el('reviewNotice').textContent='Saving your choices…';
     try{
       const result=await request('decide',body);
-      end('',result);
-    }catch{end('We couldn’t confirm your choices. Check with the owner before trying again.');}
+      const counts=[];
+      if(result.shared)counts.push(result.shared+' newly shared');
+      if(kept)counts.push(kept+' kept shared');
+      if(result.declined)counts.push(result.declined+' declined');
+      if(result.withdrawn)counts.push(result.withdrawn+' withdrawn');
+      const future=result.future?' Future sharing is on.':body.future===false?' Future sharing is off.':'';
+      end('',counts.join(' · ')+'.'+future);
+    }catch{end(uncertain);}
   }
   function start(){
     if(closed)return;

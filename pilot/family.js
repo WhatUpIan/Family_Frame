@@ -305,7 +305,7 @@ function frameSharing(){
       control.onclick=()=>{
         if(screen.request)return save('tv/'+screen.request+'/cancel',meta(),'TV request canceled.');
         if(confirm('Allow the remote on '+screen.name+' to agree for you for up to two minutes? No photos will be selected.'))
-          save('tv',{...meta(),screen:screen.id},'Review the rules on '+screen.name+'.');
+          save('tv',{...meta(),screen:screen.id,revision:screen.revision},'Review the rules on '+screen.name+'.');
       };
       $('familyScreens').append(row);
     }

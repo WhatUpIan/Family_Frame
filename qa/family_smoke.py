@@ -117,10 +117,10 @@ def owner_choices(page, api, owner, folder):
     assert listing()["Pasta"] == "private"
 
 
-def invite(page, count, confirm_number=False):
+def invite(page, count, confirm_number=False, search="Pa"):
     page.locator("#familyInvite").click()
     page.locator("#familyMember").select_option(index=1)
-    page.locator("#familySearch").fill("Pa")
+    page.locator("#familySearch").fill(search)
     expect(page.locator("#familyGrid input:checked")).to_have_count(0)
     expect(page.locator("#familyConfirmNumber")).not_to_be_checked()
     page.locator("#familySelectAll").click()
@@ -178,8 +178,8 @@ def handoff(page, guest, origin, link, first=False):
     assert "Cafe" not in body and "+12025550191" not in body and "Example" not in body
 
 
-def submit_with_late_poll(guest):
-    """An in-flight poll can be denied after a successful decision closes the session."""
+def submit_with_late_poll(guest, expires):
+    """A save committed before expiry can arrive after both a denied poll and the deadline."""
     guest.locator("#reviewSubmit").click()
     status, decision = "**/family/review/status", "**/family/review/decide"
     polls, saves = [], []
@@ -198,10 +198,13 @@ def submit_with_late_poll(guest):
         polls[0].continue_()
     assert late.value.status == 403
     expect(guest.locator("#reviewClosed")).to_be_hidden()
+    guest.wait_for_function("expires => Date.now() > expires * 1000 + 100", arg=expires, timeout=20_000)
+    expect(guest.locator("#reviewClosed")).to_be_hidden()
     saves[0].fulfill(response=saved)
     guest.unroute(status)
     guest.unroute(decision)
     expect(guest.locator("#reviewDone")).to_be_visible()
+    expect(guest.locator("#reviewResult")).to_contain_text("Future sharing is off")
     expect(guest.locator("#reviewGrid img")).to_have_count(0)
 
 
@@ -227,18 +230,32 @@ def contributor_choices(page, guest, origin, api, owner, folder):
     expect(guest.locator("#reviewSummary")).to_contain_text(re.compile("decline 1", re.I))
     guest.locator("#reviewConfirm").click()
     expect(guest.locator("#reviewDone")).to_be_visible()
+    expect(guest.locator("#reviewResult")).to_contain_text("1 newly shared")
+    expect(guest.locator("#reviewResult")).to_contain_text("1 declined")
+    expect(guest.locator("#reviewResult")).to_contain_text("Future sharing is on")
     expect(grid.locator("img")).to_have_count(0)
     result = items()
     assert result["Party"]["shared"] and not result["Pasta"]["shared"]
     assert not result["Pasta"]["can_share"] and not result["Party"]["can_withdraw"]
     expect(page.locator("#familyRequests article")).to_have_count(0, timeout=12_000)
+    # Saving an unchanged, previously shared photo must acknowledge that it remains shared.
+    handoff(page, guest, origin, invite(page, 1, search="Party"))
+    guest.locator("#reviewSubmit").click()
+    expect(guest.locator("#reviewSummary")).to_contain_text("Keep 1 shared")
+    guest.locator("#reviewConfirm").click()
+    expect(guest.locator("#reviewDone")).to_be_visible()
+    expect(guest.locator("#reviewResult")).to_contain_text("1 kept shared")
+    assert items()["Party"]["shared"]
+    expect(page.locator("#familyRequests article")).to_have_count(0, timeout=12_000)
     link = invite(page, 2)
-    handoff(page, guest, origin, link)
+    with patch("pilot.family_review.REVIEW_LIFETIME", 16):
+        handoff(page, guest, origin, link)
+    status = api.get("/manage/family?status_only=true", headers=owner).raise_for_status().json()
     expect(guest.locator("#reviewAgree")).to_be_hidden()
     expect(guest.locator("#reviewFuture")).to_be_visible()
     grid.locator("label").filter(has_text="Party").locator("input").check()
     guest.locator("#reviewFuture").check()  # Stop future sharing without re-confirming the number.
-    submit_with_late_poll(guest)
+    submit_with_late_poll(guest, status["invitations"][0]["expires"])
     assert not items()["Party"]["shared"]
     expect(page.locator("#familyRequests article")).to_have_count(0, timeout=12_000)
 
@@ -292,14 +309,27 @@ def pairing(page, api, origin, folder):
     body = dict(name="Den", revision=screen["revision"], context=displays["context"])
     api.put("/manage/displays/" + screen["id"], headers=admin, json=body).raise_for_status()
     page.locator("#familyRefresh").click()
+    old = controls.get_by_role("button", name=re.compile("Review on TV.*Den"))
+    expect(old).to_be_visible()
+    # A second window renames this TV before the original owner clicks.
+    profile = api.get("/manage/displays", headers=admin).raise_for_status().json()
+    updated = next(s for s in profile["screens"] if s["id"] == screen["id"])
+    body.update(name="Kitchen", revision=updated["revision"])
+    api.put("/manage/displays/" + screen["id"], headers=admin, json=body).raise_for_status()
     page.once("dialog", lambda dialog: dialog.accept())
-    controls.get_by_role("button", name=re.compile("Review on TV.*Den")).click()
-    cancel_tv = controls.get_by_role("button", name=re.compile("Cancel.*Den"))
+    with page.expect_response(origin + "/manage/family/tv") as rejected:
+        old.click()
+    assert rejected.value.status == 409, rejected.value.status
+    screens = api.get("/manage/family?status_only=true", headers=admin).raise_for_status().json()["screens"]
+    assert not any(s["request"] for s in screens)
+    page.once("dialog", lambda dialog: dialog.accept())
+    controls.get_by_role("button", name=re.compile("Review on TV.*Kitchen")).click()
+    cancel_tv = controls.get_by_role("button", name=re.compile("Cancel.*Kitchen"))
     expect(cancel_tv).to_be_visible()
     screens = api.get("/manage/family?status_only=true", headers=admin).raise_for_status().json()["screens"]
     assert [s["id"] for s in screens if s["request"]] == [screen["id"]]
     cancel_tv.click()
-    expect(controls.get_by_role("button", name=re.compile("Review on TV.*Den"))).to_be_visible()
+    expect(controls.get_by_role("button", name=re.compile("Review on TV.*Kitchen"))).to_be_visible()
     for event in ("cancel", "decline", "accept"):
         secret = pair_form(page, api, PREVIEW)
         expect(page.locator("#storePairAgree")).not_to_be_checked()
