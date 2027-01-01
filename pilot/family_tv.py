@@ -58,30 +58,42 @@ def eligible(page):
             yield screen, name, profile["revision"]
 
 
-def active(page, row):
+def outstanding(page, row):
+    """The issuer can still cancel during a pause, quiet hours or a gap in TV check-ins."""
     if (not row or row["home"] != page.home or row["role"] != page.role
             or row["context"] != page.context or row["version"] != family.VERSION
             or row["expires"] <= time.time() or family.agreed(page.db, page.actor)
-            or business.enabled(page.db) or displays.paused(page.db)):
+            or business.enabled(page.db)):
         return False
     if row["secret"]:
         return bool(page.users.execute("""SELECT 1 FROM challenges c JOIN store_challenges s USING(secret)
             JOIN family_pairs p USING(secret) WHERE c.secret=? AND c.home IS NULL AND c.code IS NULL
             AND s.reviewer IS NULL AND p.capability=? AND c.expires>?""",
             (row["secret"],family.VERSION,time.time())).fetchone())
-    return any((device, revision) == (row["device"],row["revision"])
-               for device, _, revision in eligible(page))
+    return displays.details(page.db, row["device"])["revision"] == row["revision"]
+
+
+def active(page, row):
+    if not outstanding(page, row) or displays.paused(page.db):
+        return False
+    return bool(row["secret"]) or any(device == row["device"] for device, _, _ in eligible(page))
 
 
 def screens(page):
     row = page.users.execute("SELECT * FROM family_tv_requests WHERE home=?", (page.home,)).fetchone()
     result = []
-    if not active(page, row):
+    if not outstanding(page, row):
         row = None
     elif row["secret"]:
         name = page.users.execute("SELECT name FROM challenges WHERE secret=?", (row["secret"],)).fetchone()[0]
         result.append(dict(id=row["id"],name=name,pending=True,request=row["id"],expires=row["expires"]))
-    for device, name, revision in eligible(page):
+    choices = list(eligible(page))
+    if row and row["device"] and not any(device == row["device"] for device, _, _ in choices):
+        target = page.users.execute("""SELECT d.name FROM devices d JOIN family_screens f ON f.device=d.id
+            WHERE d.home=? AND d.id=? AND f.version=?""", (page.home,row["device"],family.VERSION)).fetchone()
+        if target:
+            choices.append((row["device"], target[0], row["revision"]))
+    for device, name, revision in choices:
         selected = row and row["device"] == device
         result.append(dict(id=device,name=name,revision=revision,pending=False,request=row["id"] if selected else None,
                            expires=row["expires"] if selected else None))
@@ -118,7 +130,7 @@ def issue(page, *, device=None, revision=None, challenge=None):
     if previous:
         if previous["role"] != page.role:
             issuer = family.owner_page(page.users, page.db, page.home, previous["role"])
-            if active(issuer, previous):
+            if outstanding(issuer, previous):
                 raise HTTPException(409, "Another family login is already using this TV agreement.")
         revoke(page.users, previous)
     request, expires = secrets.token_hex(12), int(time.time()) + LIFETIME

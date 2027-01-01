@@ -373,6 +373,33 @@ def stale_form(page, api, origin):
     assert not page.request.get(origin + "/manage/family", headers=headers).json()["agreed"]
 
 
+def sender_warning(page):
+    page.locator("#peopleTab").click()
+    page.get_by_role("button", name="Manage sender Example").click()
+    dialog = page.get_by_role("dialog", name="Example")
+    dialog.locator("#senderName").fill("Updated sender")
+    warning = dialog.get_by_text(re.compile("Renaming or removing", re.I))
+    expect(warning).to_be_visible()
+    for action in ("Save name", "Remove sender"):
+        button = dialog.get_by_role("button", name=action)
+        button.scroll_into_view_if_needed()
+        expect(warning).to_be_in_viewport()
+        expect(button).to_have_accessible_description(re.compile("earlier choices.*stay shared", re.I))
+    dialog.get_by_role("button", name="Done").click()
+
+
+def business_guidance(page, api, origin, owner):
+    page.goto(origin + "/manage/#sharing")
+    notice = page.locator("#sharingUnavailable")
+    expect(notice).to_be_visible()
+    expect(page.locator("#sharing")).to_be_hidden()
+    expect(notice.get_by_text("Business mode", exact=False)).to_be_visible()
+    notice.get_by_role("button", name="Review guest photos").click()
+    expect(page.locator("#review")).to_be_visible()
+    expect(page.locator("#storeShare")).not_to_be_checked()
+    assert api.get("/manage/account", headers=owner).json()["mode"] == "business"
+
+
 def run(browser, api, password, folder):
     origin = str(api.base_url).rstrip("/")
     errors = []
@@ -386,11 +413,9 @@ def run(browser, api, password, folder):
     owner_choices(page, api, owner, folder)
     pairing(admin, api, origin, folder)
     contributor_choices(page, guest, origin, api, owner, folder)
+    sender_warning(page)
     switch_mode(page, "Business")
-    page.goto(origin + "/manage/#sharing")
-    expect(page.locator("#sharingUnavailable")).to_be_visible()
-    expect(page.locator("#sharing")).to_be_hidden()
-    assert api.get("/manage/account", headers=owner).json()["mode"] == "business"
+    business_guidance(page, api, origin, owner)
     # Business keeps its existing terms handshake even for a current preview.
     secret = pair_form(page, api, PREVIEW)
     expect(page.locator("#storePairAgree")).to_be_visible()

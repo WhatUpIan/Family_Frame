@@ -425,6 +425,43 @@ class FamilyTV(unittest.TestCase):
         self.poll(challenge,410)
         self.assertFalse(self.status()["agreed"])
 
+    def test_phone_can_cancel_a_paired_or_pending_request_during_pause_or_after_resume(self):
+        owner = bearer(self.req("/family-code", "POST").json()["code"])
+        tv, device = self.upgraded()
+        context = self.req("/displays").json()["context"]
+        for pending in (False, True):
+            for cancel_paused in (True, False):
+                with self.subTest(pending=pending, cancel_paused=cancel_paused):
+                    if pending:
+                        challenge, grant = self.pending(owner)
+                        remote = bearer(challenge["secret"]) | PREVIEW
+                        self.assertEqual(self.poll(challenge)["familyAgreement"]["request"], grant["request"])
+                    else:
+                        grant = self.arm(device, who=owner)
+                        remote = tv
+                    waiting = [s for s in self.status(owner)["screens"] if s["request"]]
+                    self.assertEqual([s["request"] for s in waiting], [grant["request"]])
+                    self.req("/displays","PUT",json=dict(context=context,blanked=True))
+                    try:
+                        self.assertEqual(self.status(owner)["screens"], waiting)
+                        self.assertEqual(self.family(owner)["screens"], waiting)
+                        self.assertEqual(self.status()["screens"], [])
+                        self.assertNotIn("familyAgreement", self.req("/slides", who=tv).json())
+                        self.respond(remote, grant, status=403)
+                        if cancel_paused:
+                            self.cancel(grant, owner)
+                    finally:
+                        self.req("/displays","PUT",json=dict(context=context,blanked=False))
+                    if not cancel_paused:
+                        result = self.poll(challenge) if pending else self.req("/slides", who=tv).json()
+                        self.assertEqual(result["familyAgreement"]["request"], grant["request"])
+                        self.cancel(grant, owner)
+                    self.respond(remote, grant, status=403)
+                    if pending:
+                        self.poll(challenge,410)
+                    self.assertNotIn("familyAgreement", self.req("/slides", who=tv).json())
+                    self.assertFalse(self.status(owner)["agreed"])
+
     def test_terminal_poll_while_paused_retires_only_that_pair_across_resume_and_restart(self):
         private = self.store.pair(False)
         previous = self.req("/account?mine=true").json()["devices"]
@@ -458,6 +495,8 @@ class FamilyTV(unittest.TestCase):
         with patch("pilot.family_sharing.VERSION","family-v2"):
             self.poll(challenge,410)
             self.respond(bearer(challenge["secret"])|PREVIEW|{"X-Framelee-Family":"family-v2"},grant,status=403)
+        challenge, grant = self.pending(owner)
+        self.assertEqual(self.poll(challenge)["familyAgreement"]["request"], grant["request"])
         self.req("/mode","PUT",json=dict(mode="business"))
         self.req("/mode","PUT",json=dict(mode="personal"))
         self.poll(challenge,410)

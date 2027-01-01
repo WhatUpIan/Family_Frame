@@ -90,7 +90,7 @@ function frameSenders(){
   async function change(remove){
     if(!active || saving || (!remove && $('saveSenderName').disabled))return;
     const entry=active;
-    if(remove && !confirm('Stop accepting new photos from '+entry.name+' ('+entry.number+')? Existing photos will stay in your gallery.'))return;
+    if(remove && !confirm('Stop accepting new photos from '+entry.name+' ('+entry.number+')? They’ll lose access to earlier choices. Existing photos and sharing choices will stay in place.'))return;
     const body={number:entry.number, previous:entry.name, name:remove?entry.name:name.value.trim()};
     $('senderError').textContent='';
     saving=true;
@@ -109,7 +109,8 @@ function frameSenders(){
     try{
       await refresh();
       if(!personal)return;
-      $('senderStatus').textContent=remove?'Sender removed. Your photos are unchanged.':'Display name updated for future photos.';
+      $('senderStatus').textContent=remove?'Sender removed. Existing photos and sharing choices are unchanged.':
+        'Name updated for future photos. Send a new invitation for a new review.';
       (contacts.get(entry.number) || $('reloadHomes')).focus();
     }catch(e){error(e);}
   }

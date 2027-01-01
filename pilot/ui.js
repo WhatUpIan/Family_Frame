@@ -198,8 +198,11 @@ function clearFrame(){
 function showSection(next){
   const requested=next==='sharing';
   const available=!admin && frameMode==='personal';
+  const business=!admin && frameMode==='business';
   $('sharingTab').hidden=$('familyText').hidden=!available;
   $('sharingUnavailable').hidden=!requested || available;
+  $('businessSharingHelp').hidden=!business;
+  $('personalSharingHelp').hidden=business;
   if(requested && !available)next='gallery';
   if(section!==next){
     resetStorePair();
@@ -223,6 +226,10 @@ function focusSharing(){
 for(const [id,tab] of Object.entries(tabs)) $(tab).onclick=()=>{
   showSection(id);
   if(id==='sharing')history.replaceState(null,'','#sharing');
+};
+$('businessReview').onclick=()=>{
+  showSection('review');
+  $('reviewTab').focus();
 };
 $('frameSettings').onclick=()=>{
   showSection('televisions');

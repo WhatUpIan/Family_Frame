@@ -105,11 +105,11 @@
     <p id="stepsStatus" role="status" class="hint">Review the draft in Messages before sending.</p>
   </section>
   <form id="senderForm">
-    <label>Display name<input id="senderName" maxlength="32" required autocomplete="off"></label>
-    <p class="hint">Only new photos will use this name.</p>
-    <button class="outline" id="saveSenderName" disabled>Save name</button>
+    <label>Display name<input id="senderName" maxlength="32" required autocomplete="off" aria-describedby="senderWarning"></label>
+    <p id="senderWarning"><strong>Renaming or removing this sender ends their invitations and access to earlier choices.</strong> Photos they shared stay shared. They’ll need a new invitation for new reviews and <a href="{{site}}/contact?topic=privacy" target="_blank" rel="noopener">privacy support</a> for earlier choices.</p>
+    <button class="outline" id="saveSenderName" aria-describedby="senderWarning" disabled>Save name</button>
   </form>
-  <button class="plain" id="stopSender">Remove sender</button>
+  <button class="plain" id="stopSender" aria-describedby="senderWarning">Remove sender</button>
   <p id="senderError" role="alert"></p>
 </dialog>
 <aside id="invite" hidden><strong id="inviteTitle"></strong><p id="inviteContact" hidden></p><p id="instructions"></p><code id="newcode"></code><a id="messages" hidden>Open Messages</a> <button id="copy">Copy invitation</button> <button class="plain" id="dismiss">Done</button></aside>
