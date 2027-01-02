@@ -1,7 +1,7 @@
 // Administrator-only tools for a signed-in operator. The API is authoritative.
 // On a role or customer change retire every pending read, modal and private draft.
 function frameAdminDesk(){
-  const tabs=['Overview','Customers','Costs','Activity','Enroll'];
+  const tabs=['Overview','Customers','Costs','Messaging','Activity','Enroll'];
   const root=$('admDesk'), confirmBox=$('admConfirm');
   const costs=typeof frameCosts==='function'?frameCosts():null;
   const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
@@ -20,6 +20,8 @@ function frameAdminDesk(){
   let selected='', customer=null, pending=null, generation=0, directoryRun=0, detailRun=0, logRun=0;
   let draft='', busy=false, before=null, previousFocus=null, sessionRun=0;
   const active=()=>!!account && admin && profile.context==='admin' && !leaving;
+  const messages=typeof frameMessaging==='function' && $('admMessaging')?frameMessaging(()=>active() && view==='Messaging'):null;
+  if(!messages)tabs.splice(tabs.indexOf('Messaging'),1);
   function control(text,fn,cls='plain'){
     const btn=node('button',text,cls);
     btn.type='button';
@@ -87,6 +89,7 @@ function frameAdminDesk(){
     warnings=[];
     clearSelection();
     costs?.reset();
+    messages?.reset();
     $('admFind').value='';
     $('admStatus').value='all';
     $('admReload').disabled=$('admRefresh').disabled=$('admLogReload').disabled=false;
@@ -103,6 +106,8 @@ function frameAdminDesk(){
       $('adm'+name+'Tab').setAttribute('aria-pressed',name===tab);
       if(name!=='Enroll')$('adm'+name).hidden=name!==tab;
     }
+    if(tab==='Messaging')messages?.load();
+    else messages?.reset();
     if(tab==='Activity')historyPage();
     if(tab==='Customers' && !selected && homes===undefined)loadDirectory();
     if(focus){

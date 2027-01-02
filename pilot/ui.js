@@ -181,7 +181,30 @@ $('installNow').onclick=async()=>{
   }
 };
 let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
+function photoReceipts(a){
+  const box=$('smsOptions');
+  if(!box)return; // A dashboard loaded before the upgrade can keep using this script.
+  box.hidden=a?.role!=='owner';
+  box.open=false;
+  const available=!box.hidden && a.receipts_available===true && /^\+1[2-9][0-9]{9}$/.test(a.number);
+  const choose=$('smsChoice');
+  choose.disabled=!available;
+  choose.checked=false;
+  $('smsAvailability').textContent=available?' · Optional':' · Currently off';
+  $('smsInstructions').textContent=available
+    ?'Use your own phone to confirm. Saving a login or checking this box alone won’t subscribe you.'
+    :'Enrollment is paused. You can keep sending photos. You won’t be signed up automatically.';
+  choose.onchange=()=>{
+    const confirm=available && choose.checked;
+    $('smsDraft').hidden=!confirm;
+    $('smsDestination').textContent=confirm?a.number:'';
+    if(confirm)$('smsOpen').href='sms:'+a.number+'?body=FRAMELEE%20UPDATES';
+    else $('smsOpen').removeAttribute('href');
+  };
+  choose.onchange();
+}
 function clearFrame(){
+  photoReceipts(null);
   desk?.reset();
   plans?.reset();
   family.reset();
@@ -398,6 +421,7 @@ async function renderPortal(run,keep){
   $('requestEnrollment').hidden=true;
   $('requestEnrollment').textContent='';
   senders.setup(a);
+  photoReceipts(a);
   $('reloadHomes').hidden=a.mode==='business';
   $('reloadHomes').textContent=admin?'Refresh status':'Refresh list';
   $('cancelInvite').hidden=true;
@@ -752,6 +776,9 @@ function deliveryMode(){
     'Prepare a private text to review and send on your phone.'+($('autoText').disabled?' Telnyx SMS is off until outbound messaging is approved and enabled.':'');
   $('submit').textContent=(pendingHome?'':'Enroll & ')+(auto?'Send SMS':'Prepare invitation');
 }
+for(const id of ['cell','recipient','phone','source','delivery']){
+  $(id).addEventListener('input',()=>{$('consent').checked=false;});
+}
 $('delivery').onchange=deliveryMode;
 $('cancelInvite').onclick=$('reloadHomes').onclick=action(async()=>{if(admin)$('add').reset();await refresh()});
 $('add').onsubmit=action(async()=>{
@@ -768,7 +795,7 @@ $('add').onsubmit=action(async()=>{
     if(/^1\d{10}$/.test(cell))cell='+'+cell;
     const link=$('delivery').value==='link';
     if(!link && !/^\+1[2-9]\d{9}$/.test(cell))throw new Error('Enter a US cellphone with area code.');
-    const body={name:$('recipient').value.trim(),cell,method:$('delivery').value,consent:$('consent').checked,request_id:requestId};
+    const body={name:$('recipient').value.trim(),cell,method:$('delivery').value,consent:$('delivery').value==='telnyx' && $('consent').checked,request_id:requestId};
     if(link){delete body.cell;body.consent=false;}
     if(pendingRequest)data.inquiry=pendingRequest;
     const warning=pendingHome?'This replaces the previous invitation and signs out unregistered web sessions. Changing the contact can remove their previously added sender. ':'';

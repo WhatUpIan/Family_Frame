@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Framelee 4.1 · Dashboard</title>
+<title>Framelee 4.2 · Dashboard</title>
 <link rel="canonical" href="{{portal}}/">
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="./family.css">
 <link rel="stylesheet" href="./admin.css">
 <link rel="stylesheet" href="./costs.css">
+<link rel="stylesheet" href="./messaging.css">
 </head>
 <body>
 <header>
@@ -190,6 +191,16 @@
 <label>Choose a password · 12 characters or more<input id="password" type="password" required minlength="12" autocomplete="new-password"></label>
 <label class="check"><input type="checkbox" id="trust">Remember me on this device for 30 days</label>
 <button>Save my login</button></form></details>
+<details id="smsOptions" class="panel pad" hidden>
+  <summary>Photo receipts by text <span id="smsAvailability"></span></summary>
+  <p id="smsInstructions"></p>
+  <label class="check"><input type="checkbox" id="smsChoice" autocomplete="off" disabled>
+    <span>I want to receive automated photo receipts from Framelee, a service of Very Good Creations LLC, on my own phone.</span>
+  </label>
+  <p class="hint">Optional. One confirmation, then up to one receipt per photo message accepted for this frame. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is not required for purchase, access or photo sharing.</p>
+  <p class="hint" {{publicOnly}}><a href="{{site}}/sms" target="_blank" rel="noopener">How it works</a> · <a href="{{site}}/terms#sms" target="_blank" rel="noopener">Messaging terms</a> · <a href="{{site}}/privacy#sms" target="_blank" rel="noopener">Privacy policy</a></p>
+  <p id="smsDraft" hidden><a id="smsOpen">Open Messages</a> and send <strong>FRAMELEE UPDATES</strong> to <strong id="smsDestination"></strong> from your own number to confirm.</p>
+</details>
 <section id="gallery" hidden>
   <div class="overview">
     <div class="feature panel">
@@ -252,7 +263,7 @@
 </section>
 <section id="studio" hidden>
   <div class="panel pad modePanel">
-    <div><small>Framelee 4.1</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
+    <div><small>Framelee 4.2</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
     <button class="outline" id="switchMode">Switch to Business</button>
   </div>
   <p id="studioStatus" role="status"></p>
@@ -346,7 +357,7 @@
 <label id="cellRow">Personal cellphone<input id="cell" required type="tel" placeholder="(404) 555-0123" autocomplete="off"></label>
 <p class="hint" id="contactHint">This cellphone will be approved to send photos. Double-check it before sharing gallery access.</p>
 <p class="hint" id="smsNote"></p>
-<label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient agreed to receive this Framelee invitation by text.</label>
+<label id="consentBox" class="check" hidden><input type="checkbox" id="consent">The recipient requested one Framelee invitation by text at this number. I explained that it’s optional, message and data rates may apply, and they can reply STOP to opt out or HELP for help.</label>
 </fieldset>
 <button class="plain" id="cancelInvite" type="button" hidden>Cancel</button>
 <button id="submit"></button></form><p class="hint" id="note"></p>
@@ -366,6 +377,7 @@
   <a href="{{site}}/help">Help center</a>
   <a href="{{site}}/contact">Contact support</a>
   <a href="{{site}}/contact?topic=privacy">Report abuse or request deletion</a>
+  <a href="{{site}}/sms">Photo receipts by text</a>
   <a href="{{site}}/privacy">Privacy</a>
   <a href="{{site}}/terms">Pilot terms</a>
 </nav>
@@ -395,6 +407,7 @@
 <script src="./plans.js"></script>
 <script src="./family.js"></script>
 <script src="./costs.js"></script>
+<script src="./messaging.js"></script>
 <script src="./admin.js"></script>
 <script src="./ui.js"></script>
 </body>

@@ -9,6 +9,9 @@
     <button type="button" id="admCostsTab" aria-controls="admCosts" aria-pressed="false">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3.5-2-3.5 2-3.5-2L5 21V4a1 1 0 0 1 1-1ZM9 8h6m-6 5h4"/></svg>Costs
     </button>
+    <button type="button" id="admMessagingTab" aria-controls="admMessaging" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a3 3 0 0 1-3 3h-6l-6 4v-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3ZM6 8h10M6 12h6"/></svg>Messaging
+    </button>
     <button type="button" id="admActivityTab" aria-controls="admActivity" aria-pressed="false">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>Activity
     </button>
@@ -78,6 +81,7 @@
     </div>
   </section>
   <section id="admCosts" aria-labelledby="costTitle" hidden>{{costs}}</section>
+  <section id="admMessaging" aria-labelledby="smsTitle" hidden>{{messaging}}</section>
   <section id="admActivity" aria-labelledby="admLogTitle" hidden>
     <div class="panel admCard">
       <div class="admHead"><h2 id="admLogTitle">Administrator activity</h2><button type="button" id="admLogReload" class="plain">Refresh activity</button></div>

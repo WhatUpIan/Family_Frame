@@ -65,6 +65,9 @@ class PrivacyWork(unittest.TestCase):
             for home in (self.first, self.second):
                 db.execute("UPDATE household_plans SET plan='family_plus',revision=2 WHERE home=?", (home,))
                 db.execute("INSERT INTO plan_changes VALUES(?,2,'free','family_plus',123)", (home,))
+                db.execute("INSERT INTO sms_subscriptions VALUES(?, 'recipient','line',?,'updates-1',123)",(home,home))
+                db.execute("""INSERT INTO sms_history(event,home,recipient,ending,kind,status,detail,at,occurred,cents)
+                    VALUES(?,?,'recipient','0199','receipt','Delivered','',123,123,2)""",(home,home))
         before = _manifest(self.f.root,"test")
         result = self.prepare()
         self.assertEqual(result["remaining_frames"],2)
@@ -89,6 +92,10 @@ class PrivacyWork(unittest.TestCase):
             for table in ("devices","senders"):
                 self.assertEqual(db.execute("SELECT home FROM "+table).fetchall(),[(self.second,)])
             self.assertEqual(db.execute("SELECT cell FROM sms_stops").fetchone(),(self.f.sender,))
+            self.assertEqual(db.execute("SELECT home FROM sms_subscriptions").fetchall(),[(self.second,)])
+            self.assertEqual(db.execute("SELECT home,ending,recipient FROM sms_history WHERE home IS NULL").fetchall(),
+                             [(None,None,None)])
+            self.assertEqual(db.execute("SELECT sum(cents) FROM sms_history").fetchone(),(4,))
         self.assertNotIn(self.email.encode(),(self.target/REGISTRY).read_bytes())
         with patch.dict(os.environ,FRAME_DIR=str(self.target)), TestClient(self.f.build()) as test:
             self.assertEqual(test.get("/feed",headers=self.f.tv).status_code,200)

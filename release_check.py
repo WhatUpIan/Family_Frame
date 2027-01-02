@@ -185,6 +185,15 @@ def check_admin(get, homes, plans):
     return dict(admin_customers=len(rows), owner_holds=held, admin_pauses=pauses, cost_months=len(costs["months"]))
 
 
+def check_sms(state, auto_invites):
+    """The 4.2 release must remain unable to text, even if the admin pause changes."""
+    require(auto_invites is False and all(state.get(name) is False for name in
+            ("ready","released","configured","invitations")), "System SMS must stay locked.")
+    return dict(sms_released=state["released"], sms_ready=state["ready"], sms_paused=state["settings"]["paused"],
+                sms_attempts=state["month"]["attempted"], sms_reserved_cents=state["month"]["reserved_cents"],
+                sms_subscriptions=state["subscribed"])
+
+
 def cost_status(homes):
     """Exercise provider GETs without saving a snapshot, amounts or identifiers."""
     import asyncio
@@ -220,7 +229,9 @@ def service(client, root, households, verify_messaging=False, verify_costs=False
     for path in ("/health","/manage/health"):
         health = get(path,{}).json()
         require(health["ok"] and health["edition"]==business.EDITION, "Unexpected running version.")
-    homes = get("/manage/account").json()["homes"]
+    account = get("/manage/account").json()
+    homes = account["homes"]
+    sms_report = check_sms(get("/manage/admin/messaging").json(), account["sms"])
     require(len(homes)==households and homes[0]["id"]=="original","Households unavailable.")
     plan_data = get("/manage/plans").json()
     plan_report = check_plans(plan_data, homes)
@@ -241,7 +252,7 @@ def service(client, root, households, verify_messaging=False, verify_costs=False
         key = quote(screen[0]["id"],safe="")
         require(decode(get("/slide/"+key,tv))==slides.SIZE,"Unexpected TV render size.")
     report = dict(edition=business.EDITION, archive_verified=len(collection), tv_images=len(screen),
-                  rendered=int(bool(screen)), frames_available=len(homes), **plan_report, **admin_report)
+                  rendered=int(bool(screen)), frames_available=len(homes), **plan_report, **admin_report, **sms_report)
     if verify_messaging:
         result = get("/manage/inventory/check",method="POST").json()
         report.update(eligible=int(result["eligible"]),available=int(result["available"]))

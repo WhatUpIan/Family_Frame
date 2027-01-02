@@ -110,7 +110,7 @@ class Gallery:
         return sqlite3.connect(self.db.absolute().as_uri()+"?mode=rw", uri=True, timeout=5)
 
     def queue(self, p, sender):
-        business.enqueue(self, p, sender)
+        return business.enqueue(self, p, sender)
 
     def save(self, jpeg, sender, caption, job=None, guest=False):
         business.complete(self, jpeg, sender, caption, job, guest)

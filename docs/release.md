@@ -36,6 +36,14 @@ python release_check.py before-release-YYYYMMDD-HHMMSS --service
 
 The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.
 
+## Framelee 4.2 from 4.1
+
+Rehearse both paths in `qa/rehearse_admin.py` and check the [messaging guide](messaging.md). Preserve the existing profile, credentials and mounted volume. Leave the legacy invitation switch off. No campaign or number changes are part of this deployment.
+
+1. On 4.1, create and check a fresh snapshot using `--create --service --telnyx`. Verify all prior records before releasing the new commit.
+2. On 4.2, compare with the same label using `--service --telnyx --costs`. Expect only the three new registry tables `sms_settings`, `sms_subscriptions` and `sms_history`. Confirm the initial pause, zero attempts, zero reservations, no subscriptions and billing off. The probe rejects any released sending path.
+3. Confirm both domains, the public SMS notice, restricted administrator endpoints, dashboard assets and Roku setup link. Do not post test webhooks or send texts to production. On a code rollback confirm the old invitation switch remains off and retain the volume.
+
 ## Framelee 4.1 from the family sharing release
 
 1. Run `python -B qa/rehearse_admin.py` against the previous production revision `1061c4692041a47984c24739bc37db4d8070a089`. Also run the earlier two upgrade rehearsals and `python -B qa/admin_smoke.py --chrome` as described in [QA](../qa/README.md).

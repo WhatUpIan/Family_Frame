@@ -1,0 +1,35 @@
+# Framelee 4.2 system messaging
+
+**All automated Framelee texts are locked in this release.** Sending requires a separate release after carrier approval. The existing Telnyx invitation switch and the administrator controls cannot lift this lock. The original incoming webhook, gallery access, TV playback and billing settings stay in place.
+
+## What an administrator can do today
+
+In the [dashboard](https://framelee.com/manage/), choose **Administrator → Messaging**. Check the lock, preview each template, set the monthly sending budget or pause future service messages. Saving a setting never texts anyone. Refresh after another administrator makes a change. Activity shows the latest 50 outcomes, including opt-outs, with at most four digits of a recipient’s number. It omits bodies, captions, activation links and carrier identifiers.
+
+**Setup** still offers Copy private link and My Messages app. A phone draft requires a person to review and send it. Framelee does not send that draft. Never use a manual draft to circumvent an opt-out.
+
+## Consent and delivery
+
+- The [public instructions](https://framelee.com/sms), [messaging terms](https://framelee.com/terms#sms) and [privacy notice](https://framelee.com/privacy#sms) explain the two service uses. When enabled, a frame owner can open **Photo receipts by text** beside account setup. Selecting the optional box only prepares a message. The recipient must send the keyword from their own phone to the private frame number. A recipient can also type the keyword directly. The public site does not disclose any frame number.
+- **FRAMELEE UPDATES** requests receipts for that phone and one frame. The signed event must match the assigned destination and configured profile. A subscription requires an accepted welcome. There is no bulk enrollment. Receipt permission never gives someone photo submission rights. Sending a photo, enrolling a family, approving a sender, granting TV sharing or using FRAMELEE AGREE does not enroll a recipient.
+- A receipt acknowledges a photo message accepted into processing, at most once per inbound message regardless of attachments. It says nothing about download success, moderation or TV display. Unsupported, rejected or duplicate intake produces no receipt. Texts carry no photo or caption.
+- A requested one-time invitation requires the operator to confirm direct permission for that number. The request stores the consent choice, time and recipient separately from any subscription. A private activation link expires in 48 hours. Only the token digest is stored. Never copy a real invitation into a sample or carrier application.
+- **STOP** suppresses service texts across the profile and removes subscriptions, including on the original family line. **START** or **UNSTOP** on a fresh, authenticated event can clear suppression. It never enrolls anyone. A new FRAMELEE UPDATES is needed. **FRAMELEE OFF** separately withdraws certain photo-sharing permissions. It is not an SMS preference.
+- Telnyx can handle network replies for STOP, START and HELP separately from Framelee. Framelee records standard HELP without a second response. FRAMELEE HELP has a separate service template subject to the same lock and limits. Check the actual profile’s keyword settings before any activation to avoid duplicate replies.
+- Activity records a protected recipient reference, a masked ending, the time, message type, consent version where applicable, reserved amount and outcome. Existing opt-out numbers remain in the suppression list. Verified household removal drops that frame’s subscriptions and removes recipient references from its ledger rows. Profile-wide opt-outs and anonymous spend totals survive.
+
+## Limits and troubleshooting
+
+The default pause is on. The default monthly budget is $2.00 UTC. The allowed range is $0 to $100. Every attempted SMS reserves $0.02 per segment, including unsuccessful and ambiguous sends. A zero limit blocks application texts. The current production templates fit in one segment. The default permits at most 100 one-segment attempts each month. No more than 25 attempts can go to one recipient in a rolling day. Invitations have the tighter limit of three per rolling day and at least a minute apart.
+
+This budget is an internal estimate. It cannot cap the provider invoice. Line rental, incoming messages, registration charges and provider replies are separate. Use **Costs** to reconcile Telnyx charges. Do not add these reservations to the provider totals again.
+
+A transaction reserves each event once. A second check applies the lock, budget, current opt-out and permission before the provider call. The application never retries automatically. Blocked events cannot be replayed later. An accepted message awaits a matching signed delivery report. Investigate an unknown outcome in Telnyx before considering any fresh request. If any preference change fails, leave sending paused while investigating.
+
+## Activation checklist for a later release
+
+1. Confirm an approved campaign covers the brand, traffic and actual consent methods. Check each intended US line separately for **ASSIGNED**. Account verification and brand verification alone do not authorize sending. See [campaign registration](https://support.telnyx.com/en/articles/6339152-how-to-create-a-10dlc-campaign), [assignment status](https://support.telnyx.com/en/articles/11072276-10dlc-number-assignment-status) and [Telnyx keyword handling](https://support.telnyx.com/en/articles/1270091-sms-opt-out-keywords-and-stop-words).
+2. Confirm the number list and messaging profile still point to the existing signed v2 webhook. Verify which replies Telnyx sends itself. Compare the actual public disclosures, samples, direct invitation script and inbound keyword with what was approved. Obtain any necessary corrections before activation.
+3. Keep all real switches off while testing with synthetic fixtures. Review the release lock in `pilot/messaging.py`, update paused-enrollment copy and run the release suite. The current deployment check deliberately rejects a released or ready transport. Replace it with checks appropriate for the separately authorized rollout at that time.
+4. The future service also requires the existing private API key and profile ID, an explicit `FRAMELEE_SMS_APPROVED_CAMPAIGN` campaign ID, `FRAMELEE_SMS_APPROVED_NUMBERS` as a comma-separated list of authorized E.164 lines, and `FRAMELEE_SMS_ENABLED`. Invitations additionally require `TELNYX_INVITES_ENABLED`. These are operator assertions. The software cannot infer approval from a valid API key. Do not add provider credentials to source control.
+5. After explicit authorization, stage only an approved test line, an opted-in recipient and a small budget. Verify receipts, STOP, HELP, resubscription and delivery status. Never test against an existing household without permission. Keep the pause available and disable the deployment switch immediately if unexpected traffic appears. Do not roll back to code with a live legacy invitation switch.

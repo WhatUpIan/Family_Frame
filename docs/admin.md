@@ -1,4 +1,4 @@
-# Framelee 4.1 administrator guide
+# Framelee 4.2 administrator guide
 
 Sign in to [the dashboard](https://framelee.com/manage/) with your organizer account. If your own family is open, return to the administrator view. The pilot still allows five households including the original family. Customer billing stays off, including after a plan change. The operator session menu can shorten this browser’s session to at most 15 minutes. Sign out when finished.
 
@@ -29,6 +29,10 @@ If a change is unconfirmed, reload the customer or costs and compare the saved s
 **Costs** shows the current and previous UTC months. Use **Refresh Telnyx** only when you want to fetch a provider snapshot. Review assigned and spare numbers and any gaps, then record the actual hosting and service totals when available. Funding a provider balance is separate from spending. See [operating costs](costs.md).
 
 Use **Setup** to review capacity and enroll an approved household. Confirm the number and recipient before issuing or sending an invitation. The dashboard never purchases a line or starts a paid subscription.
+
+## Review system messages
+
+**Messaging** shows the outbound lock, opt-outs, sample texts, a monthly limit and masked delivery activity. Leave the pause on during approval. Saving a limit or changing the pause cannot enable texting in 4.2. **Setup** can still prepare a private link or a draft for your phone. See [system messaging](messaging.md) and [how subscribers opt in](https://framelee.com/sms).
 
 ## Protect the service
 

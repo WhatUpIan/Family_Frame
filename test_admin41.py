@@ -91,7 +91,7 @@ class AdminDesk(unittest.TestCase):
 
     def test_integrated_dashboard_and_non_private_assets(self):
         shell = self.frame.c.get("/manage/").raise_for_status().text
-        self.assertIn("Framelee 4.1", shell)
+        self.assertIn("Framelee 4.2", shell)
         self.assertIn('id="admDesk"', shell)
         self.assertNotIn("{{", shell)
         self.assertNotIn(self.frame.f.other, shell)
@@ -100,8 +100,8 @@ class AdminDesk(unittest.TestCase):
         self.assertNotIn("full access reset", self.frame.c.get("/help").text.lower())
         self.assertIn("sign-in hold", self.frame.c.get("/help").text.lower())
         self.assertIn("support notes", self.frame.c.get("/privacy").text.lower())
-        self.assertEqual(self.frame.c.get("/manage/health").json()["edition"], "4.1")
-        for name in ("admin.css", "admin.js", "costs.css", "costs.js"):
+        self.assertEqual(self.frame.c.get("/manage/health").json()["edition"], "4.2")
+        for name in ("admin.css", "admin.js", "costs.css", "costs.js", "messaging.css", "messaging.js"):
             self.assertIn("./"+name, shell)
             self.frame.c.get("/manage/" + name).raise_for_status()
 

@@ -25,6 +25,8 @@ PAGES = {
                "Tell us where you’d like to use Framelee. Join the list for an invitation to the pilot."),
     "contact": ("Contact support · Framelee",
                 "Send a question about setup, your account, your gallery or privacy to the Framelee team."),
+    "sms": ("Photo receipts by text · Framelee",
+            "Learn how optional Framelee service texts work, how to opt in and how to stop."),
     "privacy": ("Privacy at Framelee", "How Framelee handles photos, messages, account information and support requests."),
     "review": ("Pair a review screen · Framelee", "Display sample pictures using a temporary reviewer login."),
     "terms": ("Framelee pilot terms", "Guidelines for participating in the Framelee pilot and sharing photos responsibly."),

@@ -10,6 +10,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import test_upgrade
+from test_messaging import allow_test_invitations
 
 
 class Invitations(unittest.TestCase):
@@ -22,7 +23,7 @@ class Invitations(unittest.TestCase):
         self.admin = self.f.admin
         self.contact = dict(name="Pat",cell=self.f.sender,request_id=secrets.token_hex(16),method="messages")
         self.house = dict(name="Oak",number=self.f.other)
-        self.send = self.enterContext(patch("pilot.invites.httpx.post"))
+        self.send = self.enterContext(patch("pilot.messaging.httpx.post"))
         self.discover = self.enterContext(patch("pilot.inventory.discover",return_value={self.f.other}))
 
     def enroll(self):
@@ -85,6 +86,7 @@ class Invitations(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,TELNYX_INVITES_ENABLED="true",TELNYX_API_KEY="mock",
                                      TELNYX_MESSAGING_PROFILE_ID="test"))
         self.assertEqual(self.enroll().status_code,409)
+        allow_test_invitations(self)
         self.contact["consent"]=True
         self.discover.return_value=set()
         self.assertEqual(self.enroll().status_code,409)
@@ -111,6 +113,7 @@ class Invitations(unittest.TestCase):
         self.enterContext(patch.dict(os.environ,TELNYX_INVITES_ENABLED="true",TELNYX_API_KEY="mock",
                                      TELNYX_MESSAGING_PROFILE_ID="test"))
         self.contact.update(method="telnyx",consent=True)
+        allow_test_invitations(self)
         self.send.side_effect=httpx.TimeoutException("offline")
         self.assertEqual(self.enroll().json()["state"],"Delivery unknown")
         self.assertEqual(self.enroll().status_code,409)

@@ -151,7 +151,11 @@ class ReleaseCheck(unittest.TestCase):
         with patch.object(inventory,"discover",return_value=[self.f.number,self.f.other]) as discover:
             report = check.service(self.c,self.root,2)
             discover.assert_not_called()
-            self.assertEqual(report["edition"], "4.1")
+            self.assertEqual(report["edition"], "4.2")
+            self.assertIs(report["sms_released"], False)
+            self.assertIs(report["sms_ready"], False)
+            self.assertIs(report["sms_paused"], True)
+            self.assertEqual(report["sms_attempts"],0)
             self.assertEqual((report["plans"], report["grandfathered"]), (2, 1))
             self.assertIs(report["billing_enabled"], False)
             self.assertNotIn(self.f.other, str(report))
@@ -172,6 +176,15 @@ class ReleaseCheck(unittest.TestCase):
         with patch.dict(os.environ,FRAME_PASSWORD="incorrect"):
             with self.assertRaises(check.Mismatch):
                 check.service(self.c,self.root,2)
+
+    def test_release_guard_fails_even_when_a_send_switch_has_only_been_partly_enabled(self):
+        state = self.c.get("/manage/admin/messaging",headers=self.f.admin).json()
+        for key in ("released","configured","ready","invitations"):
+            with self.subTest(key=key), self.assertRaises(check.Mismatch):
+                check.check_sms(state | {key: True},False)
+        with self.assertRaises(check.Mismatch):
+            check.check_sms(state,True)
+        self.assertNotIn("recent",check.check_sms(state,False))
 
     def test_service_requires_complete_billing_off_plan_information(self):
         from copy import deepcopy

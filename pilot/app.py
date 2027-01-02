@@ -13,7 +13,7 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,12 +24,12 @@ if __package__:
     from . import access_hold, admin_history, costs, customers, family_sharing, plans, store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
-    from . import family_tv
+    from . import family_tv, messaging, sms_events
 else:
     import access_hold, admin_history, costs, customers, family_sharing, plans, store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
-    import family_tv
+    import family_tv, messaging, sms_events
 
 HERE = Path(__file__).resolve().parent
 MAX_HOMES = 5
@@ -136,6 +136,7 @@ def build(original=None, storage=None, password=None):
         family_sharing.setup_registry(db)
         family_tv.setup(db)
         invites.setup(db)
+        messaging.setup(db)
         inquiries.setup(db)
         if original:
             with db:
@@ -265,7 +266,7 @@ def build(original=None, storage=None, password=None):
     def index():
         return links.page(HERE / "index.html", origin, prefix,
                           fragments=("library","venue","displays","security","operations","inbox","family",
-                                     "admin","costs"))
+                                     "admin","costs","messaging"))
 
     @app.get("/family-review")
     def review_page():
@@ -283,7 +284,7 @@ def build(original=None, storage=None, password=None):
     for name in ("ui.js","studio.js","style.css","library.js","library.css","venue.js","venue.css",
                  "displays.js","displays.css","staff.js","staff.css","security.js","security.css",
                  "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js",
-                 "admin.js","admin.css","costs.js","costs.css",
+                 "admin.js","admin.css","costs.js","costs.css","messaging.js","messaging.css",
                  "plans.js","plans.css","family.js","family.css","family-review.js"):
         include_asset(name)
 
@@ -379,6 +380,7 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(403)
 
     admin_history.mount(app, registry, operator, current_operator)
+    messaging.mount(app, registry, operator, current_operator)
     costs.mount(app, registry, operator, identify, gallery_for, original, webhook_domain)
     customers.mount(app, registry, operator, identify, gallery_for, original)
     access_hold.mount(app, registry, operator, identify)
@@ -428,7 +430,7 @@ def build(original=None, storage=None, password=None):
                         entry["invitation"] = invites.status(db, entry["id"])
                 return {"role": role, "homes": homes, "limit": MAX_HOMES, "original": bool(original),
                         "spares":inventory.available(db,reserved),"telnyx":inventory.configured(),
-                        "sms":invites.enabled() and inventory.configured()}
+                        "sms":messaging.invitations_enabled(db)}
             if role != "owner":
                 raise HTTPException(403)
             extra = dict(devices=pairing.devices(db, home), style=pairing.style(db, home), **stats(home, request))
@@ -436,10 +438,12 @@ def build(original=None, storage=None, password=None):
                 ON d.id=s.device WHERE d.home=? LIMIT 1""", (home,)).fetchone())
             if home == "original":
                 return dict(role=role,name="My family",number=reserved,protected=True,
+                            receipts_available=messaging.receipts_enabled(db,reserved),
                             senders=[dict(number=n,name=v) for n,v in sorted(family.items())], **extra)
             row = db.execute("SELECT name,number,tv IS NOT NULL AS issued FROM homes WHERE id=?", (home,)).fetchone()
             senders = db.execute("SELECT name,number FROM senders WHERE home=? ORDER BY name", (home,))
-            return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders]}
+            return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders],
+                    "receipts_available": messaging.receipts_enabled(db,row["number"])}
 
     @app.post("/inventory/check")
     def check_inventory(request: Request, _=operator):
@@ -493,7 +497,7 @@ def build(original=None, storage=None, password=None):
                 personal = not business.enabled(files)
             result = invites.prepare(db,home,row[0],body,base,reserved,digest,verified,personal)
             admin_history.record(db, home, "Invitation prepared")
-        return invites.deliver(registry,result,body,digest)
+        return invites.deliver(registry,result,body)
 
     @app.post("/homes")
     def enroll(contact: Enrollment, request: Request, _=operator):
@@ -542,7 +546,7 @@ def build(original=None, storage=None, password=None):
             admin_history.record(db, home, "Household enrolled", contact.mode.title())
             provision(db,home,contact.mode)
         if contact.invite:
-            return invites.deliver(registry,result,contact.invite,digest)
+            return invites.deliver(registry,result,contact.invite)
         return {"code": token,"number":number}
 
     @app.post("/homes/{home}/reset")
@@ -816,7 +820,7 @@ def build(original=None, storage=None, password=None):
         return Response(body, media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="FamilyFrame-Pilot.zip"'})
 
-    def route(body, stamp, signature):
+    def route(body, stamp, signature, tasks=None, original_accepted=False):
         try:
             if abs(time.time() - int(stamp)) > 300:
                 raise ValueError
@@ -825,9 +829,10 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(403)
         try:
             event = json.loads(body)["data"]
-            if event["event_type"] in ("message.finalized","message.received"):
+            if event["event_type"] == "message.finalized":
                 with registry() as db:
-                    invites.event(db,event["event_type"],event["payload"])
+                    db.execute("BEGIN IMMEDIATE")
+                    messaging.finalized(db,event["payload"])
             if event["event_type"] != "message.received":
                 return
             p = event["payload"]
@@ -839,23 +844,25 @@ def build(original=None, storage=None, password=None):
         except (KeyError, ValueError, TypeError, AttributeError):
             raise HTTPException(400)
         if to == reserved:
+            sms_events.incoming(registry,tasks,"original",p,event.get("occurred_at"),original_accepted)
             return
         with registry() as db:
             row = db.execute("""SELECT h.id,s.name FROM homes h LEFT JOIN senders s
                                 ON h.id=s.home AND s.number=? WHERE h.number=?""", (sender, to)).fetchone()
         if row:
-            gallery_for(row["id"]).queue(p, row["name"])
+            accepted = gallery_for(row["id"]).queue(p, row["name"])
+            sms_events.incoming(registry,tasks,row["id"],p,event.get("occurred_at"),accepted)
 
     app.state.route = route
 
     @app.post("/pilot/inbound", status_code=204)
-    async def receive(request: Request):
+    async def receive(request: Request, tasks: BackgroundTasks):
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
             if len(body) > 256000:
                 raise HTTPException(413)
         await run_in_threadpool(route, bytes(body), request.headers.get("telnyx-timestamp",""),
-                                request.headers.get("telnyx-signature-ed25519",""))
+                                request.headers.get("telnyx-signature-ed25519",""),tasks)
 
     return app

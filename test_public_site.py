@@ -42,7 +42,7 @@ class PublicSite(unittest.TestCase):
                      "request_id":secrets.token_hex(16)},**kw)
 
     def test_visit_all_static_paths(self):
-        pages = ("/","/personal","/business","/designer","/devices","/help","/access","/contact","/privacy","/terms","/plans","/review")
+        pages = ("/","/personal","/business","/designer","/devices","/help","/access","/contact","/privacy","/terms","/plans","/review","/sms")
         destinations=set()
         for url in pages:
             result=self.c.get(url,headers={"Accept":"text/html","Host":"untrusted.example"})
@@ -87,6 +87,21 @@ class PublicSite(unittest.TestCase):
         self.assertIn("Disallow: /manage/",self.c.get("/robots.txt").text)
         for route in ("/secret","/public_site.py","/web/header.html","/manage/inquiries.py"):
             self.assertEqual(self.c.get(route).status_code,404)
+
+    def test_sms_notice_explains_separate_opt_in_without_a_send_endpoint(self):
+        page = self.c.get("/sms")
+        self.assertEqual(page.status_code,200)
+        for value in ("Very Good Creations LLC","FRAMELEE UPDATES","STOP","HELP","Message frequency",
+                      "Message and data rates may apply","support@framelee.com","/privacy","/terms",
+                      "not required","paused"):
+            self.assertIn(value,page.text)
+        self.assertNotIn(self.f.number,page.text)
+        self.assertNotIn("sms:",page.text)
+        self.assertNotIn("<form",page.text)
+        self.assertIn("SMS consent",self.c.get("/privacy").text)
+        self.assertIn("FRAMELEE UPDATES",self.c.get("/terms").text)
+        self.assertIn("/sms",self.c.get("/help").text)
+        self.assertNotIn("{{",page.text)
 
     def test_public_plans_are_usage_comparisons_only_and_share_the_catalog(self):
         from pilot import plans
@@ -216,7 +231,7 @@ class PublicSite(unittest.TestCase):
         link=dict(name="Ana",method="link",request_id=secrets.token_hex(16))
         body=dict(name="Ana’s family",mode="personal",number="+12025550133",invite=link,inquiry=ref)
         create=lambda payload:self.c.post("/manage/homes",headers=self.admin,json=payload)
-        with patch("pilot.invites.httpx.post") as send:
+        with patch("pilot.messaging.httpx.post") as send:
             stale=create(dict(body,inquiry=dict(ref,version="a"*24)))
             self.assertEqual(stale.status_code,409)
             self.assertEqual(len(self.c.get("/manage/account",headers=self.admin).json()["homes"]),2)

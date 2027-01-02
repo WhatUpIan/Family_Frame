@@ -1,0 +1,53 @@
+<div class="admHead smsTitle">
+  <h2 id="smsTitle">System messaging</h2>
+  <button type="button" id="smsRefresh" class="plain">Refresh status</button>
+</div>
+<p role="status" id="smsNotice"></p>
+<div id="smsData" hidden>
+  <div class="admGrid">
+    <section class="panel admCard admMoney">
+      <div class="admHead"><h3>Outbound texts</h3><span id="smsBadge" class="admChip"></span></div>
+      <p id="smsReason"></p>
+      <div class="admLine"><span>Photo subscriptions</span><strong id="smsOptIns"></strong></div>
+      <div class="admLine"><span>Opted-out numbers</span><strong id="smsOptOuts"></strong></div>
+      <div class="admFoot"><a {{publicOnly}} href="{{site}}/sms" target="_blank" rel="noopener">View opt-in instructions ↗</a></div>
+    </section>
+    <section class="panel admCard">
+      <div class="admHead"><h3>Monthly SMS budget</h3><span class="admChip">UTC</span></div>
+      <div class="admValue"><strong id="smsReserved"></strong><span id="smsLimit"></span>
+        <progress id="smsMeter" aria-label="Reserved share of the monthly SMS budget" max="1" value="0"></progress>
+      </div>
+      <div class="admLine"><span>Attempted · delivered</span><strong id="smsCounts"></strong></div>
+      <div class="admLine"><span>Failed · blocked</span><strong id="smsBlocked"></strong></div>
+      <p class="hint" id="smsEstimate"></p>
+    </section>
+  </div>
+  <div class="admGrid">
+    <section class="panel admCard">
+      <h3>Sending controls</h3>
+      <form id="smsForm">
+        <fieldset id="smsFields" disabled>
+          <label class="check"><input id="smsPaused" type="checkbox" autocomplete="off">Pause all outbound texts</label>
+          <label class="check"><input id="smsReceipts" type="checkbox" autocomplete="off">Photo receipts for subscribers</label>
+          <label class="check"><input id="smsInvites" type="checkbox" autocomplete="off">One-time invitations with permission</label>
+          <label>Monthly limit in US dollars<input type="number" min="0" max="100" step="0.01" inputmode="decimal" autocomplete="off" id="smsBudget" required></label>
+          <p id="smsLimitsNote" class="hint"></p>
+          <button type="submit" id="smsSave">Save settings</button>
+        </fieldset>
+      </form>
+      <p id="smsSaved" role="status"></p>
+    </section>
+    <section class="panel admCard">
+      <h3>Message preview</h3>
+      <label>Message type<select id="smsTemplate"></select></label>
+      <blockquote id="smsExample" aria-live="polite"></blockquote>
+      <p class="hint" id="smsExampleNote"></p>
+      <p class="hint">Examples use sample details. Previewing a text never contacts Telnyx or a customer.</p>
+    </section>
+  </div>
+  <section class="panel admCard">
+    <div class="admHead"><h3>Recent activity</h3><span class="hint">Latest 50 events</span></div>
+    <p class="hint">Times use this browser’s time zone. Accepted messages may still be in transit. If delivery is unknown, Framelee won’t retry.</p>
+    <div id="smsHistory"></div>
+  </section>
+</div>

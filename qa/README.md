@@ -2,7 +2,7 @@
 
 ## Upgrade, rollback and restore
 
-Run all three commands from the repository root with the app dependencies, Python assertions enabled and the three releases below available in local Git history.
+Run all three commands from the repository root with the app dependencies, Python assertions enabled and the baseline releases below available in local Git history.
 
 ```sh
 python -B qa/rehearse_plans.py
@@ -12,11 +12,13 @@ python -B qa/rehearse_admin.py
 
 Each command extracts its baseline with `git archive` and opens the same synthetic volume with each service in a separate process. The checks use temporary directories, generated credentials and in-process HTTP requests. They accept no service URL. They compare every original record before exercising the upgrade, check the exact additional tables in each database, roll back the application code and verify an encrypted export restored to a fresh directory.
 
-- **Administrator dashboard** starts at the 4.0 family sharing release (`1061c4692041a47984c24739bc37db4d8070a089`). It verifies registry and gallery preservation across the five new registry tables and one TV pause table per gallery, empty initial holds and pauses, billing off, login and playback, rollback and restore.
+- **Administrator dashboard and messaging** exercises both 4.1 (`3c1ef5fc61e336c9575bec2a0af3ecce3c24cd58`) and the earlier sharing release (`1061c4692041a47984c24739bc37db4d8070a089`). It verifies the exact three new SMS tables over 4.1, administrator data, existing sessions, gallery contents, TV permissions, locked sending, disabled billing, code rollback and encrypted restore.
 - **Plans** starts at 3.1 (`f01b1c40900ab40e78ba554acc8d860ae0a1a7a9`). It verifies complimentary plan coverage, overage protection, earlier logins, existing TV credentials, pending TV approval and queued MMS delivery. Expect two `PASS` lines.
 - **Family TV sharing** starts at 4.0 (`cea70ca7a3cc1c8b3292e119a57d2bd187d65452`). It checks the original TV credential, JPEG and device records byte for byte, earlier Amazon permissions, a sender opt-out, two preview clients and private playback. The old service edits and reverts a caption and restores removed photos. The upgraded and restored services must reject stale owner selections, member reviews and TV requests. Expect three `PASS` lines and exit status zero.
 
 ## Browser checks
+
+Run `python -B qa/messaging_smoke.py --chrome` alongside the other browser checks. The loopback server uses fictional numbers and blocks outbound messages. This verifies the public notice, stale settings, paused controls, the stronger release lock, masked activity, phone layouts and role switching.
 
 Run from the repository root with Python 3.12 or 3.13. Keep Playwright in a separate environment outside the production app.
 

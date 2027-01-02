@@ -22,7 +22,7 @@ if __package__:
 else:
     import capacity, sharing
 
-EDITION = "4.1"
+EDITION = "4.2"
 Mode = Literal["personal", "business"]
 MAX_PENDING = 50
 MAX_PROMOS = 12
@@ -207,6 +207,7 @@ def enqueue(gallery, payload, sender):
                 remaining -= 1
         if added:
             record_usage(db, message=payload["id"], added=added, guest=guest, stamp=received)
+    return bool(added)
 
 
 def expiry_hours(db):

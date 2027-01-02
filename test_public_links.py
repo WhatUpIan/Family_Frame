@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 import test_upgrade
 from test_upgrade import bearer
+from test_messaging import allow_test_invitations
 
 
 RAILWAY = "perceptive-courage-production-fc507ba8.up.railway.app"
@@ -75,8 +76,9 @@ class PublicLinks(unittest.TestCase):
         with patch.dict(os.environ, TELNYX_INVITES_ENABLED="true", TELNYX_API_KEY="mock",
                         TELNYX_MESSAGING_PROFILE_ID="test"), \
                 patch("pilot.inventory.discover", return_value={f.other}) as inventory, \
-                patch("pilot.invites.httpx.post", return_value=httpx.Response(
+                patch("pilot.messaging.httpx.post", return_value=httpx.Response(
                     200, json={"data": {"id": "mock"}})) as send:
+            allow_test_invitations(self)
             self.c.post("/manage/homes/" + home + "/invite", headers=f.admin,
                         json=contact).raise_for_status()
         inventory.assert_called_once_with(RAILWAY)

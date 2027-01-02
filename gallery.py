@@ -16,7 +16,7 @@ import re
 import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
@@ -105,7 +105,7 @@ class Gallery:
             return False
         if not isinstance(targets[0], dict) or targets[0].get("phone_number") != self.config["number"]:
             return False
-        command = (payload.get("text") or "").strip().upper()
+        command = " ".join((payload.get("text") or "").upper().split())
         return command not in STOP_COMMANDS and command not in START_COMMANDS
 
     def ingest(self, raw, timestamp, signature, *, portal_failed=False):
@@ -131,7 +131,7 @@ class Gallery:
                 return
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(400)
-        business.enqueue(self, p, sender)
+        return business.enqueue(self, p, sender)
 
     def save(self, jpeg, sender, caption, job=None, guest=False):
         business.complete(self, jpeg, sender, caption, job, guest)
@@ -203,16 +203,16 @@ def create_app(directory=None, config=None):
             return {"ok": False}
         return {"ok": True, "roku_version": slides.VERSION, "edition": business.EDITION}
 
-    def dispatch(raw, stamp, signature):
+    def dispatch(raw, stamp, signature, tasks):
         # Both routes can wait for SQLite. Keep them ordered on one worker
         # without holding up the ASGI event loop during a busy write.
-        gallery.ingest(raw, stamp, signature, portal_failed=app.state.portal_failed)
+        accepted = gallery.ingest(raw, stamp, signature, portal_failed=app.state.portal_failed)
         portal = getattr(app.state, "portal", None)
         if portal is not None:
-            portal.state.route(raw, stamp, signature)
+            portal.state.route(raw, stamp, signature, tasks, accepted)
 
     @app.post("/telnyx", status_code=204)
-    async def receive(request: Request):
+    async def receive(request: Request, tasks: BackgroundTasks):
         body = bytearray()
         async for chunk in request.stream():
             if len(body) + len(chunk) > 256000:
@@ -220,7 +220,7 @@ def create_app(directory=None, config=None):
             body.extend(chunk)
         stamp = request.headers.get("telnyx-timestamp", "")
         signature = request.headers.get("telnyx-signature-ed25519", "")
-        await run_in_threadpool(dispatch, bytes(body), stamp, signature)
+        await run_in_threadpool(dispatch, bytes(body), stamp, signature, tasks)
 
     from pilot import slides
 

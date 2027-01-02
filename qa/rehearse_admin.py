@@ -1,4 +1,4 @@
-"""Exercise 4.1 against the deployed sharing release on a disposable volume."""
+"""Exercise 4.2 against 4.1 and the earlier sharing release on a disposable volume."""
 import json
 import os
 import secrets
@@ -14,6 +14,7 @@ from rehearse_family import originals, request
 from rehearse_plans import BASE, ROOT, WEB, child, compare_upgrade, run
 
 BASELINE = "1061c4692041a47984c24739bc37db4d8070a089"
+ADMIN_BASELINE = "3c1ef5fc61e336c9575bec2a0af3ecce3c24cd58"
 LABEL = "before-admin-rehearsal"
 
 
@@ -27,8 +28,10 @@ def baseline():
     family.setUp()
     try:
         store, f, req = family.store, family.f, family.req
-        assert req("/health").json()["edition"] == "4.0"
-        req("/admin/customers", status=404)
+        edition = req("/health").json()["edition"]
+        assert edition in ("4.0","4.1")
+        req("/admin/customers", status=200 if edition=="4.1" else 404)
+        req("/admin/messaging", status=404)
         with closing(f.g.connect()) as db, db:
             db.execute("UPDATE photos SET jpeg=?", (store.jpg,))
         chosen, other = [row[0] for row in f.before[0][:2]]
@@ -49,10 +52,13 @@ def baseline():
         req("/register", "POST", WEB, json=dict(email="sample@example.org", password=secrets.token_urlsafe(24)))
         state = dict(old=str(Path.cwd()), settings=dict(os.environ), session=store.c.cookies["ff24"],
                      admin=f.admin, legacy=f.tv, private=private, amazon=amazon, paired=paired,
-                     chosen=chosen, other=other, home=home)
+                     chosen=chosen, other=other, home=home, previous=edition)
+        if edition=="4.1":
+            exercise(store.c,state)
+            records(store.c,state)
         match = release_check.create(f.root, LABEL)
         assert (match["photos"], match["pairings"], match["accounts"], match["sessions"]) == (101, 3, 1, 1)
-        print("Verified pre-4.1 snapshot", match, flush=True)
+        print("Verified "+edition+" snapshot", match, flush=True)
         with patch.dict(os.environ, system, clear=True):
             child(ROOT, "upgrade", state, script=__file__)
     finally:
@@ -99,7 +105,7 @@ def records(c, state):
     owner = request(c, "admin/customers/" + state["home"], admin).json()
     assert owner["notes"][0]["text"] == "Sample note" and not owner["screens"][0]["admin_paused"]
     history = request(c, "admin/history", admin).json()["events"]
-    assert [event["kind"] for event in history] == ["Updated cost records", "TV resumed", "TV paused", "Note added"]
+    assert [event["kind"] for event in history[:4]] == ["Updated cost records", "TV resumed", "TV paused", "Note added"]
 
 
 def reopen(state, phase):
@@ -117,19 +123,27 @@ def reopen(state, phase):
 
     with client() as c:
         if phase == "rollback":
-            request(c, "admin/customers", state["admin"], status=404)
+            request(c, "admin/messaging", state["admin"], status=404)
+            if state["previous"]=="4.1":
+                records(c,state)
+            else:
+                request(c, "admin/customers", state["admin"], status=404)
             continuity(c, state)
-            print("PASS pre-4.1 code reopened the same volume, owner session and TV permissions", flush=True)
+            print("PASS "+state["previous"]+" reopened the same volume, owner session and TV permissions", flush=True)
             return
-        match = compare_upgrade(root, LABEL, sharing=False)
-        assert match["new_tables"] == 7 and match["advanced_checkins"] == 0
+        admin_version = state["previous"]=="4.1"
+        match = compare_upgrade(root, LABEL, sharing=False, from_admin=admin_version)
+        assert match["new_tables"] == (3 if admin_version else 10) and match["advanced_checkins"] == 0
         service = release_check.service(c, root, 2)
         assert service["admin_customers"] == 2 and service["grandfathered"] == 1
         assert not any(service[k] for k in ("owner_holds", "admin_pauses", "billing_enabled"))
         assert release_check.compare(root, LABEL) == match
-        print("PASS exact 4.1 migration and read-only checks", match, service, flush=True)
+        assert service["sms_paused"] and not service["sms_released"] and not service["sms_attempts"]
+        print("PASS exact 4.2 migration and read-only checks", match, service, flush=True)
         continuity(c, state)
-        exercise(c, state)
+        if not admin_version:
+            exercise(c, state)
+        records(c,state)
         originals(saved, root)
     child(state["old"], "rollback", state, script=__file__)
     with client() as c:
@@ -154,6 +168,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable Python assertions for this rehearsal.")
     if len(sys.argv) == 1:
+        run(ADMIN_BASELINE, script=__file__)
         run(BASELINE, script=__file__)
     elif sys.argv[1:] == ["baseline"]:
         baseline()

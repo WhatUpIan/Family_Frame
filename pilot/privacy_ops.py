@@ -57,6 +57,11 @@ def remove_account(db, home, email):
         require(db.execute("DELETE FROM household_plans WHERE home=?", (home,)).rowcount == 1)
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='family_owner_epochs'").fetchone():
         db.execute("DELETE FROM family_owner_epochs WHERE home=?", (home,))
+    if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sms_history'").fetchone():
+        db.execute("DELETE FROM sms_subscriptions WHERE home=?",(home,))
+        # Keep only anonymous counts and reservations for monthly limits.
+        db.execute("""UPDATE sms_history SET home=NULL,recipient=NULL,ending=NULL,provider=NULL,consent=NULL,
+                      event=hex(randomblob(32)) WHERE home=?""",(home,))
     for table in ("styles","senders","invitations","invite_requests"):
         db.execute("DELETE FROM "+table+" WHERE home=?",(home,))
     require(db.execute("DELETE FROM homes WHERE id=?",(home,)).rowcount==1)

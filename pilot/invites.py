@@ -1,22 +1,23 @@
 """Household invitations. Only the token digest persists in the registry."""
-import os
 import secrets
 import time
 
-import httpx
+if __package__:
+    from . import messaging
+    from .sms_events import START_COMMANDS, STOP_COMMANDS
+else:
+    import messaging
+    from sms_events import START_COMMANDS, STOP_COMMANDS
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 from typing import Literal
-
-STOP_COMMANDS = frozenset({"STOP", "CANCEL", "END", "QUIT", "UNSUBSCRIBE", "STOPALL", "REVOKE", "OPT OUT"})
-START_COMMANDS = frozenset({"START", "UNSTOP"})
 
 
 class Invitation(BaseModel):
     name: str = Field(min_length=1,max_length=32)
     cell: str | None = Field(default=None,pattern=r"^\+1[2-9][0-9]{9}$")
     method: Literal["messages","telnyx","link"]
-    consent: bool = False
+    consent: bool = Field(default=False, strict=True)
     request_id: str = Field(pattern=r"^[a-zA-Z0-9-]{16,64}$")
 
     @model_validator(mode="after")
@@ -39,7 +40,7 @@ def setup(db):
 
 
 def enabled():
-    return os.getenv("TELNYX_INVITES_ENABLED","").lower().strip()=="true"
+    return messaging.invitations_enabled()
 
 
 def status(db, home):
@@ -90,54 +91,20 @@ def prepare(db, home, number, body, base, reserved, digest, verified, personal=T
                (body.request_id,home,now,body.method,body.cell,int(body.consent)))
     db.execute("INSERT OR REPLACE INTO invitations VALUES(?,?,?,?,?,?,NULL,?,?,?)",
                (home,name,body.cell,digest(token),now+48*3600,state,added,body.method,now))
-    text = f"Family Frame: Save {number} for photos. Activate within 48 hours: {base}/#invite={token}"
+    text = messaging.invitation_text(number,base,token)
+    if body.method=="telnyx":
+        msg = messaging.Message(messaging.tag(db,"invite:"+body.request_id),home,number,body.cell,
+                                "invite",text+messaging.INVITE_FOOTER,digest(token))
+        messaging.reserve(db,msg,now*1000000)
+        return dict(number=number,cell=body.cell,message=text,state=state,attempt=msg)
     if body.method=="link":
         text = f"Your private Framelee invitation is ready. Activate it within 48 hours at {base}/#invite={token}"
     return dict(number=number,cell=body.cell,message=text,state=state)
 
 
-def deliver(registry, result, body, digest):
+def deliver(registry, result, body):
     if body.method!="telnyx":
         return result
-    text = result["message"]
-    hashed = digest(text.split("#invite=")[1])
-    state, provider = "Delivery unknown", None
-    try:
-        response = httpx.post("https://api.telnyx.com/v2/messages",timeout=12,
-            headers={"Authorization":"Bearer "+os.environ["TELNYX_API_KEY"].strip()},
-            json={"from":result["number"],"to":body.cell,"type":"SMS",
-                  "messaging_profile_id":os.environ["TELNYX_MESSAGING_PROFILE_ID"].strip(),
-                  "text":text+"\nReply STOP to opt out."})
-        if response.is_success:
-            provider = response.json()["data"]["id"]
-            if isinstance(provider,str) and provider:
-                state = "Accepted by Telnyx"
-            else:
-                provider = None
-        elif 400<=response.status_code<500:
-            state = f"Rejected by Telnyx (HTTP {response.status_code})"
-    except (httpx.HTTPError,ValueError,KeyError,TypeError):
-        pass  # An ambiguous result must never trigger an automatic retry.
-    with registry() as db:
-        db.execute("UPDATE invitations SET state=?,provider_id=? WHERE hashed=?",(state,provider,hashed))
+    msg = result.pop("attempt")
+    state = messaging.deliver(registry,msg)
     return dict(result,state=state)
-
-
-def event(db, kind, payload):
-    if kind=="message.finalized":
-        for recipient in payload.get("to") or []:
-            state = {"delivered":"Delivered","delivery_failed":"Delivery failed",
-                     "sending_failed":"Sending failed","delivery_unconfirmed":"Delivery unconfirmed"}.get(recipient.get("status"))
-            if state:
-                db.execute("UPDATE invitations SET state=? WHERE provider_id=? AND cell=?",
-                           (state,payload["id"],recipient["phone_number"]))
-    if kind=="message.received" and len(payload.get("to",[]))==1:
-        cell = payload["from"]["phone_number"]
-        target = payload["to"][0]["phone_number"]
-        if not db.execute("SELECT 1 FROM homes WHERE number=?",(target,)).fetchone():
-            return
-        command = (payload.get("text") or "").strip().upper()
-        if command in STOP_COMMANDS:
-            db.execute("INSERT OR IGNORE INTO sms_stops VALUES(?)",(cell,))
-        elif command in START_COMMANDS:
-            db.execute("DELETE FROM sms_stops WHERE cell=?",(cell,))

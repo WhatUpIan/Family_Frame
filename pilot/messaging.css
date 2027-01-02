@@ -1,0 +1,32 @@
+#admMessaging, #smsData { margin-bottom: var(--gap) }
+#admMessaging h3 { margin: 0 }
+#admMessaging p { line-height: 1.52 }
+#admMessaging .hint, #smsOptions .hint { color: var(--fr-secondary); font-size: .95rem }
+#smsReason, #smsLimitsNote, #smsHistory { margin-block: .85rem }
+#admMessaging #smsSaved { margin-top: .9rem }
+#smsFields { margin: 0; padding: 0; border: 0; min-width: 0 }
+#smsFields .check, #smsOptions .check { padding-block: .5rem; line-height: 1.45 }
+#smsFields .check { border-bottom: 1px solid var(--line) }
+#smsFields label + label { margin-top: .45rem }
+#smsExample {
+  white-space: pre-line; overflow-wrap: anywhere; border-radius: 1rem 1rem 1rem .2rem;
+  padding: 1rem 1.2rem; margin: 1.2rem 0 1rem; background: var(--quiet); line-height: 1.55;
+  border: 1px solid var(--line);
+}
+#smsExampleNote strong, #smsBadge { color: var(--fr-link) }
+#smsSaved:empty, #smsNotice:empty { display: none }
+#smsHistory .admLogRow { border-top: 1px solid var(--line) }
+#smsHistory small { display: block; color: var(--fr-secondary); padding-top: .25rem }
+#smsOptions summary span { font-size: .88rem; font-weight: 500; color: var(--fr-secondary) }
+#smsOptions .check { align-items: baseline }
+#smsOptions p { max-width: 76ch }
+#smsOptions a { overflow-wrap: anywhere }
+@media (max-width: 37rem) {
+  #admNav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem }
+  #admNav button { font-size: .88rem }
+  #admNav [aria-pressed="true"] { background: var(--quiet); border-radius: .5rem .5rem 0 0 }
+}
+@media (min-width: 37.01rem) and (max-width: 53rem) {
+  #admNav { gap: .5rem; justify-content: space-between }
+  #admNav button { flex-direction: column; font-size: .95rem }
+}
