@@ -17,7 +17,7 @@ LOG = logging.getLogger("uvicorn.error")
 STOP_COMMANDS = frozenset({"STOP","CANCEL","END","QUIT","UNSUBSCRIBE","STOPALL","STOP ALL",
                            "REVOKE","OPT OUT","OPTOUT","OPT-OUT"})
 START_COMMANDS = frozenset({"START","UNSTOP"})
-JOIN = "FRAMELEE UPDATES"
+JOIN = "RECEIPTS"
 
 
 def timestamp(value):
@@ -111,6 +111,8 @@ def send_once(registry, msg):
 def incoming(registry, tasks, home, p, when, accepted):
     cell, line = p["from"]["phone_number"], p["to"][0]["phone_number"]
     command = " ".join((p.get("text") or "").upper().split())
+    if command=="FRAMELEE UPDATES":  # Earlier dashboard drafts used this spelling.
+        command = JOIN
     essential = command in STOP_COMMANDS or command in START_COMMANDS
     if not essential and (p.get("media") or command not in (JOIN,"HELP","FRAMELEE HELP")):
         if not accepted or not sms.enabled():

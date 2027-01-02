@@ -36,7 +36,7 @@ def exercise(context, api, key, output=None):
 
     page.goto(origin + "/sms")
     expect(get("article")).to_contain_text("Enrollment is paused")
-    expect(get("article")).to_contain_text("FRAMELEE UPDATES")
+    expect(get("article")).to_contain_text("RECEIPTS")
     assert not get('a[href^="sms:"], form').count()
     fits("public")
     page.goto(origin + "/manage/")
@@ -49,6 +49,7 @@ def exercise(context, api, key, output=None):
     expect(get("#smsBudget")).to_have_value("2.00")
     expect(get("#smsPaused")).to_be_checked()
     expect(get("#smsExample")).to_contain_text("STOP")
+    expect(get("#smsExampleNote")).to_contain_text("RECEIPTS")
     get("#smsTemplate").select_option(label="One-time invitation")
     expect(get("#smsExample")).to_contain_text("EXAMPLE-ONLY")
     assert not get("#smsExample a").count()

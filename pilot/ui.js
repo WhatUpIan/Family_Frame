@@ -198,7 +198,7 @@ function photoReceipts(a){
     const confirm=available && choose.checked;
     $('smsDraft').hidden=!confirm;
     $('smsDestination').textContent=confirm?a.number:'';
-    if(confirm)$('smsOpen').href='sms:'+a.number+'?body=FRAMELEE%20UPDATES';
+    if(confirm)$('smsOpen').href='sms:'+a.number+'?body=RECEIPTS';
     else $('smsOpen').removeAttribute('href');
   };
   choose.onchange();

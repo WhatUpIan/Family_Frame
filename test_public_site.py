@@ -91,7 +91,7 @@ class PublicSite(unittest.TestCase):
     def test_sms_notice_explains_separate_opt_in_without_a_send_endpoint(self):
         page = self.c.get("/sms")
         self.assertEqual(page.status_code,200)
-        for value in ("Very Good Creations LLC","FRAMELEE UPDATES","STOP","HELP","Message frequency",
+        for value in ("Very Good Creations LLC","RECEIPTS","202-555-0100","STOP","HELP","Message frequency",
                       "Message and data rates may apply","support@framelee.com","/privacy","/terms",
                       "not required","paused"):
             self.assertIn(value,page.text)
@@ -99,7 +99,8 @@ class PublicSite(unittest.TestCase):
         self.assertNotIn("sms:",page.text)
         self.assertNotIn("<form",page.text)
         self.assertIn("SMS consent",self.c.get("/privacy").text)
-        self.assertIn("FRAMELEE UPDATES",self.c.get("/terms").text)
+        self.assertIn("RECEIPTS",self.c.get("/terms").text)
+        self.assertNotIn("FRAMELEE UPDATES",page.text)
         self.assertIn("/sms",self.c.get("/help").text)
         self.assertNotIn("{{",page.text)
 

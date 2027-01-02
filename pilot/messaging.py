@@ -25,8 +25,8 @@ PHONE = re.compile(r"\+1[2-9][0-9]{9}")
 CENTS_PER_SEGMENT = 2
 CONSENT_VERSION = "updates-1"
 INVITE_VERSION = "invite-1"
-WELCOME = ("Framelee photo receipts are on. One per photo message received. Msg & data rates may apply. "
-           "Reply HELP for help or STOP to opt out.")
+WELCOME = ("Framelee photo receipts are on. Frequency varies. Msg & data rates may apply. "
+           "Consent is not a condition of purchase. Reply HELP for help or STOP to opt out.")
 RECEIPT = "Framelee received your photo message for processing. Reply STOP to opt out or HELP for help."
 HELP = "Framelee photo receipts. Help: support@framelee.com. Msg & data rates may apply. Reply STOP to opt out."
 INVITE_FOOTER = "\nReply STOP to opt out."

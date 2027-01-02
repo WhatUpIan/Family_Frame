@@ -88,7 +88,7 @@ class Messaging(unittest.TestCase):
         self.assertFalse(self.info()["released"])
         self.assertFalse(self.info()["ready"])
         self.assertFalse(self.c.get("account",headers=self.admin).json()["sms"])
-        self.incoming("FRAMELEE UPDATES","join")
+        self.incoming("RECEIPTS","join")
         self.incoming("HELP")
         self.incoming("photo",parts=1)
         self.assertTrue(self.rows("SELECT 1 FROM sms_history WHERE status='Blocked'"))
@@ -96,7 +96,7 @@ class Messaging(unittest.TestCase):
         self.assertEqual(self.info()["month"]["reserved_cents"], 0)
         self.send.assert_not_called()
         with patch("pilot.messaging.RELEASED", True):
-            self.incoming("FRAMELEE UPDATES","join")
+            self.incoming("RECEIPTS","join")
             self.incoming("another photo",parts=1)
         self.send.assert_not_called()
 
@@ -125,6 +125,24 @@ class Messaging(unittest.TestCase):
     def simulate(self):
         self.enterContext(patch("pilot.messaging.RELEASED", True))
         self.settings(paused=False,receipts=True,invites=True,cap_cents=200).raise_for_status()
+
+    def test_receipts_requires_a_separate_text_and_shares_one_subscription_with_old_phrase(self):
+        self.simulate()
+        self.incoming("RECEIPTS", parts=1)
+        self.incoming("send receipts")
+        self.incoming("RECEIPTS", profile="other")
+        self.send.assert_not_called()
+        self.incoming("  receipts  ")
+        self.assertEqual(self.info()["subscribed"],1)
+        for phrase in ("Frequency varies","rates may apply","not a condition of purchase","HELP","STOP"):
+            self.assertIn(phrase,self.send.call_args.kwargs["json"]["text"])
+        self.incoming("FRAMELEE UPDATES")
+        self.incoming("RECEIPTS")
+        self.assertEqual(self.send.call_count,1)
+        self.incoming("STOP")
+        self.incoming("RECEIPTS")
+        self.assertEqual(self.info()["subscribed"],0)
+        self.assertEqual(self.send.call_count,1)
 
     def test_explicit_scoped_consent_and_one_receipt_per_mms(self):
         self.simulate()

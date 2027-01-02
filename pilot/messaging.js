@@ -22,7 +22,7 @@ function frameMessaging(active){
     if(!sample)return;
     $('smsExample').textContent=sample.text;
     $('smsExampleNote').textContent={
-      'Opt-in confirmation':'Sent once after the subscriber texts FRAMELEE UPDATES from their own phone.',
+      'Opt-in confirmation':'Sent once after the subscriber texts RECEIPTS from their own phone.',
       'Photo receipt':'One per accepted photo message. A gallery may still require review.',
       'One-time invitation':'Only with separate permission for this invitation. This sample link cannot activate an account.',
       'Help':'Requested with FRAMELEE HELP. Standard HELP, STOP and START replies are managed by the provider.'
