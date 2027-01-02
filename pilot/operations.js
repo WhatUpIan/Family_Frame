@@ -195,6 +195,7 @@ function frameOperations(){
     const summary=$('opsOverview');
     summary.className=warn.length?'opsAlert':'';
     summary.textContent=warn.length?countLabel(warn.length,'notice'):size(data.storage.free)+' free';
+    if(typeof desk!=='undefined')desk?.onHealth(data,warn);
   }
   async function read(){
     if(!active)return;
@@ -227,6 +228,7 @@ function frameOperations(){
       $('opsOverview').className='opsAlert';
       if($('opsReport').hidden)$('opsSample').textContent='Service information unavailable.';
       $('opsError').textContent=e.message;
+      if(typeof desk!=='undefined')desk?.onHealth(null);
     }finally{if(run===reading)$('opsReload').disabled=false;}
   }
   $('opsCheck').onclick=async()=>{

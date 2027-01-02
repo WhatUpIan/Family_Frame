@@ -22,7 +22,7 @@ if __package__:
 else:
     import capacity, sharing
 
-EDITION = "4.0"
+EDITION = "4.1"
 Mode = Literal["personal", "business"]
 MAX_PENDING = 50
 MAX_PROMOS = 12

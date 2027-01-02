@@ -202,12 +202,19 @@ class Staff(unittest.TestCase):
                 break
         self.assertEqual(result.status_code, 429)
 
-    def test_reset_household_invalidates_all_reviewer_sessions_and_pending_links(self):
+    def test_only_unlinked_household_reset_invalidates_reviewers_and_pending_links(self):
         reviewer, secret = self.invite()
         self.activate(secret)
         _, pending = self.invite("Kim")
         home = self.frame.request("/manage/account").json()["homes"][1]["id"]
-        replacement = self.frame.request("/manage/homes/" + home + "/reset", "POST").json()["code"]
+        reset = "/manage/homes/" + home + "/reset"
+        self.frame.request(reset, "POST", status=409)
+        self.frame.request("/manage/slides", who=self.tv)
+        self.assertEqual(self.client.get("/manage/staff/session").status_code, 200)
+        self.assertEqual(len(self.manage()["reviewers"]), 2)
+        device, = self.frame.request("/manage/account", who=self.owner).json()["devices"]
+        self.frame.request("/manage/devices/" + device["id"], "DELETE", self.owner)
+        replacement = self.frame.request(reset, "POST").json()["code"]
         self.assertFalse(self.manage(who=bearer(replacement))["reviewers"])
         self.assertEqual(self.client.get("/manage/staff/session").status_code, 401)
         self.assertEqual(self.client.post("/manage/staff/activate", json={

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Framelee 4.0 · Dashboard</title>
+<title>Framelee 4.1 · Dashboard</title>
 <link rel="canonical" href="{{portal}}/">
 <link rel="icon" href="./brand/icon-orange.svg">
 <link rel="apple-touch-icon" href="./brand/icon-orange.png">
@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="./inbox.css">
 <link rel="stylesheet" href="./plans.css">
 <link rel="stylesheet" href="./family.css">
+<link rel="stylesheet" href="./admin.css">
+<link rel="stylesheet" href="./costs.css">
 </head>
 <body>
 <header>
@@ -135,7 +137,7 @@
   </button>
 </nav>
 {{family}}
-<div id="adminStats"></div>
+{{admin}}
 <div id="adminPanels" hidden>
   {{inbox}}
   {{operations}}
@@ -250,7 +252,7 @@
 </section>
 <section id="studio" hidden>
   <div class="panel pad modePanel">
-    <div><small>Framelee 4.0</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
+    <div><small>Framelee 4.1</small><h2 id="currentMode">Personal mode</h2><p id="modeHelp"></p></div>
     <button class="outline" id="switchMode">Switch to Business</button>
   </div>
   <p id="studioStatus" role="status"></p>
@@ -350,7 +352,7 @@
 <button id="submit"></button></form><p class="hint" id="note"></p>
 <section id="full" hidden><small>Enrollment complete</small><h2>First photo check</h2>
 <p id="ready"></p><p>Ask each household to send one photo from an approved phone to its own number. Check the photo in the household gallery, then on a spare Roku.</p>
-<p class="hint">A downloaded TV package doesn’t confirm installation. Resetting household access also disconnects its TV.</p></section>
+<p class="hint">A downloaded package doesn’t confirm installation. Check the last TV check-in under Customers.</p></section>
 </div></div>
 <details id="inventory" class="panel pad" hidden><summary id="poolTitle">Spare numbers</summary>
 <button type="button" id="testTelnyx">Test Telnyx connection</button>
@@ -392,6 +394,8 @@
 <script src="./senders.js"></script>
 <script src="./plans.js"></script>
 <script src="./family.js"></script>
+<script src="./costs.js"></script>
+<script src="./admin.js"></script>
 <script src="./ui.js"></script>
 </body>
 </html>

@@ -1,0 +1,72 @@
+<div id="costView" hidden>
+  <div class="costTools">
+    <div><h2 id="costTitle">Operating costs</h2><p>USD · UTC months · Customer billing is off.</p></div>
+    <div class="costActions">
+      <button type="button" id="costReload">Reload costs</button>
+      <select id="costMonth" aria-label="Cost month"></select>
+      <button type="button" class="costPrimary" id="costEdit" aria-haspopup="dialog">Edit month</button>
+    </div>
+  </div>
+  <p id="costStatus" role="status"></p>
+  <div id="costReport" hidden>
+    <div class="costGrid">
+      <article class="costPanel">
+        <div id="costBudgetSummary"></div>
+        <div id="costGaps"></div>
+      </article>
+      <article class="costPanel">
+        <div class="costTools">
+          <h3>Telnyx account</h3>
+          <button type="button" id="costRefresh">Refresh Telnyx</button>
+        </div>
+        <div id="costAccount"></div>
+        <p class="costHint">Refresh reads the balance, eligible numbers and two months of messaging. It can’t change a line or make a payment.</p>
+      </article>
+    </div>
+    <article class="costPanel">
+      <h3>Monthly comparison</h3>
+      <div id="costCompare"></div>
+      <p class="costHint">A confirmed monthly amount replaces the Telnyx amount or estimate for that service. Account messaging can include other services, profiles and outbound messages.</p>
+    </article>
+    <article class="costPanel">
+      <div class="costTools">
+        <h3 id="costUsageTitle"></h3>
+        <button type="button" id="costRecord" aria-haspopup="dialog">Record a receipt</button>
+      </div>
+      <div id="costLedger"></div>
+      <p class="costHint">Top-ups and account credits are listed separately. They don’t change tracked costs or count as revenue.</p>
+    </article>
+    <article class="costPanel">
+      <h3>Household activity</h3>
+      <p id="costAssumption"></p>
+      <div id="costHomes"></div>
+      <p class="costHint">Only messages accepted by Framelee count here. One estimated MMS part per message. Attachments and web uploads don’t add messages. Telnyx can bill for different activity.</p>
+    </article>
+  </div>
+  <dialog id="costDialog" aria-labelledby="costDialogTitle" aria-describedby="costNotice">
+    <form id="costForm" autocomplete="off">
+      <h2 id="costDialogTitle"></h2>
+      <p id="costNotice">Changes apply to this UTC month only. Use USD with up to six decimal places. Leave unknown optional amounts blank.</p>
+      <fieldset id="costFields">
+        <legend>Planning estimates</legend>
+        <div class="costInputs">
+          <label>Monthly line, fees included<input type="number" id="costLine" required></label>
+          <label>MMS per part<input type="number" id="costPart" required></label>
+          <label>Carrier fee per part (optional)<input type="number" id="costCarrier"></label>
+          <label>Monthly hosting (optional)<input type="number" id="costHosting"></label>
+          <label>Monthly budget<input type="number" id="costBudget" required></label>
+          <label>Reserve after line renewal<input type="number" id="costReserve" required></label>
+        </div>
+        <h3>Receipts</h3>
+        <p class="costHint">Use one all-in monthly total per service. Enter extra fees separately only if the totals exclude them. The receipt date can fall in another month.</p>
+        <div id="costReceipts"></div>
+        <button type="button" id="costAdd">Add receipt</button>
+      </fieldset>
+      <p id="costProblem" role="alert"></p>
+      <div class="costActions">
+        <button type="button" id="costCancel">Cancel</button>
+        <button type="submit" id="costSave" class="costPrimary">Save month</button>
+      </div>
+    </form>
+  </dialog>
+</div>

@@ -11,6 +11,11 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+if __package__:
+    from . import admin_history
+else:
+    import admin_history
+
 State = Literal["new","reviewing","invited","closed"]
 Topic = Literal["personal","business","both","account","photos","tv","venue","privacy","other"]
 MAX_RECORDS = 500
@@ -61,7 +66,7 @@ def setup(db):
         home TEXT UNIQUE REFERENCES homes(id))""")
 
 
-def mount(app, registry, operator):
+def mount(app, registry, operator, current_operator):
     # Limit submissions in memory. The single server neither trusts an arbitrary
     # client-provided forwarding header nor stores raw IPs in the contact list.
     recent = deque()
@@ -122,7 +127,7 @@ def mount(app, registry, operator):
         return await run_in_threadpool(save, item)
 
     @app.get("/inquiries")
-    def listing(state: Literal["all","open","new","reviewing","invited","closed"]="all",
+    def listing(request: Request, state: Literal["all","open","new","reviewing","invited","closed"]="all",
                 kind: Literal["all","access","support"]="all", page: int=1,
                 summary: bool=False, reference: str="", _=operator):
         if page<1 or page>100:
@@ -144,6 +149,7 @@ def mount(app, registry, operator):
         where=" AND ".join(conditions)
         with registry() as db:
             db.execute("BEGIN")
+            current_operator(db, request)
             count, unresolved, unread = db.execute("""SELECT count(*),
                 coalesce(sum(state IN ('new','reviewing')),0),coalesce(sum(state='new'),0)
                 FROM inquiries""").fetchone()
@@ -169,8 +175,10 @@ def mount(app, registry, operator):
                         page=page,pages=max(1,(total+19)//20))
 
     @app.put("/inquiries/{key}")
-    def update(key: str, body: Decision, _=operator):
+    def update(key: str, body: Decision, request: Request, _=operator):
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
             if body.state=="invited" and not db.execute(
                     "SELECT 1 FROM inquiry_frames WHERE inquiry=?", (key,)).fetchone():
                 raise HTTPException(409, "Prepare the invitation before marking this request invited.")
@@ -178,12 +186,16 @@ def mount(app, registry, operator):
                 (body.state,body.note.strip(),secrets.token_hex(12),int(time.time()),key,body.version))
             if not row.rowcount:
                 raise HTTPException(409, "This request changed. Refresh to see the latest version.")
+            admin_history.record(db, None, "Inbox request updated", body.state.title())
         return {"ok":True}
 
     @app.delete("/inquiries/{key}")
-    def discard(key: str, version: str|None=None, _=operator):
+    def discard(key: str, request: Request, version: str|None=None, _=operator):
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
             row = db.execute("DELETE FROM inquiries WHERE id=? AND (? IS NULL OR version=?)", (key,version,version))
             if not row.rowcount:
                 raise HTTPException(409 if version else 404, "Request changed or already removed.")
+            admin_history.record(db, None, "Inbox request removed")
         return {"ok":True}

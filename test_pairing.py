@@ -75,7 +75,11 @@ class Pairing(unittest.TestCase):
         self.c.delete(url,headers=self.admin).raise_for_status()
         self.assertEqual(sorted(self.c.get(path,headers=h).status_code for h in (tv,second)),[200,401])
         home = self.c.get("/manage/account",headers=self.admin).json()["homes"][1]
-        self.c.post("/manage/homes/"+home["id"]+"/reset",headers=self.admin).raise_for_status()
+        blocked = self.c.post("/manage/homes/"+home["id"]+"/reset",headers=self.admin)
+        self.assertEqual(blocked.status_code,409)
+        self.assertEqual(self.c.get("/manage/slides",headers=b).status_code,200)
+        device, = self.c.get("/manage/account",headers=self.other).json()["devices"]
+        self.c.delete("/manage/devices/"+device["id"],headers=self.other).raise_for_status()
         self.assertEqual(self.c.get("/manage/slides",headers=b).status_code,401)
         self.assertEqual(self.f.rows(self.f.root), self.f.before)
         self.assertEqual(self.f.rows(self.f.root/"before-2.5"), self.f.before)

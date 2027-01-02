@@ -53,12 +53,12 @@
 </dialog>
 <dialog id="accessPanel" aria-labelledby="accessTitle">
   <button class="plain" id="closeAccess">Close</button>
-  <h2 id="accessTitle">Manage access</h2>
+  <h2 id="accessTitle">Owner recovery</h2>
   <p id="accessFrame"></p>
   <section id="assistStart">
     <h3>Help the owner sign in</h3>
     <p id="assistInfo"></p>
-    <button id="assistRegister" class="outline" hidden>Create an organizer login</button>
+    <button id="assistRegister" class="outline" hidden>Create an administrator login</button>
     <form id="assistForm" hidden>
       <label>Owner’s existing sign-in email<input required id="ownerEmail" type="email" autocomplete="off" maxlength="254"></label>
       <input type="hidden" id="organizerEmail" autocomplete="username">
@@ -75,12 +75,4 @@
     <div class="securityActions"><button class="plain" id="withdrawAssist">Cancel code</button><button id="copyAssist">Copy code</button></div>
   </section>
   <p id="assistStatus" role="status"></p>
-  <details id="replaceAccess">
-    <summary>Full access reset</summary>
-    <p>This removes the owner’s login, ends all sessions, revokes staff access and disconnects all TVs on this frame. Photos and approved senders stay saved. Use this only when access must be withdrawn.</p>
-    <form id="resetOwner">
-      <label>Type the exact frame name to continue<input required id="resetName" autocomplete="off" maxlength="32"></label>
-      <button id="resetAccess" class="outline" disabled>Reset access and disconnect TVs</button>
-    </form>
-  </details>
 </dialog>

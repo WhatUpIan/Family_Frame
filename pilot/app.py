@@ -21,12 +21,12 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 if __package__:
-    from . import family_sharing, plans, store_review
+    from . import access_hold, admin_history, costs, customers, family_sharing, plans, store_review
     from .media import Gallery, LOG, require_tables
     from . import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
     from . import family_tv
 else:
-    import family_sharing, plans, store_review
+    import access_hold, admin_history, costs, customers, family_sharing, plans, store_review
     from media import Gallery, LOG, require_tables
     import slides, pairing, accounts, inventory, invites, business, links, library, displays, inquiries, staff, operations
     import family_tv
@@ -129,6 +129,10 @@ def build(original=None, storage=None, password=None):
         """)
         pairing.setup(db)
         accounts.setup(db, admin)
+        admin_history.setup(db)
+        costs.setup(db)
+        customers.setup(db)
+        access_hold.setup(db)
         family_sharing.setup_registry(db)
         family_tv.setup(db)
         invites.setup(db)
@@ -260,7 +264,8 @@ def build(original=None, storage=None, password=None):
     @app.get("/")
     def index():
         return links.page(HERE / "index.html", origin, prefix,
-                          fragments=("library","venue","displays","security","operations","inbox","family"))
+                          fragments=("library","venue","displays","security","operations","inbox","family",
+                                     "admin","costs"))
 
     @app.get("/family-review")
     def review_page():
@@ -278,6 +283,7 @@ def build(original=None, storage=None, password=None):
     for name in ("ui.js","studio.js","style.css","library.js","library.css","venue.js","venue.css",
                  "displays.js","displays.css","staff.js","staff.css","security.js","security.css",
                  "operations.js","operations.css","inbox.js","inbox.css","removal.js","senders.js",
+                 "admin.js","admin.css","costs.js","costs.css",
                  "plans.js","plans.css","family.js","family.css","family-review.js"):
         include_asset(name)
 
@@ -306,6 +312,8 @@ def build(original=None, storage=None, password=None):
         row = db.execute("SELECT id,owner FROM homes WHERE owner=? OR tv=?", (hashed,hashed)).fetchone()
         if not row:
             raise HTTPException(401)
+        if hashed == row["owner"]:
+            access_hold.enforce(db, row["id"])
         if request is not None and hashed != row["owner"]:
             request.state.screen = displays.package_id(hashed)
         return ("owner" if hashed == row["owner"] else "tv"), row["id"]
@@ -348,6 +356,10 @@ def build(original=None, storage=None, password=None):
         with registry() as db:
             return db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
 
+    def check_household(db, request, home):
+        if family_id(identify(db, request)) != home:
+            raise HTTPException(412, "Your login changed in another tab. Reload to continue.")
+
     household = Depends(family_id)
     family_owner = family_sharing.mount(app, registry, identify, family_id, gallery_for, original, base)
     family_tv.mount(app, registry, family_owner, gallery_for, digest)
@@ -355,10 +367,21 @@ def build(original=None, storage=None, password=None):
     business.mount(app, household, gallery_for, frame_number)
     staff.mount(app, household, gallery_for,
                 lambda: list(galleries.values()) + ([original] if original else []), base, prefix)
-    displays.mount(app, household, registry, gallery_for, slides)
-    pairing.mount(app, registry, household, base, reserved, digest, slides, identify, family_id, gallery_for)
+    displays.mount(app, household, registry, gallery_for, slides, check_household)
+    pairing.mount(app, registry, household, base, reserved, digest, slides, identify, family_id, gallery_for,
+                  check_household)
     owner = require("owner")
     operator = require("admin")
+
+    def current_operator(db, request):
+        # A browser login may have changed while waiting on SQLite or Telnyx.
+        if identify(db, request)[0] != "admin":
+            raise HTTPException(403)
+
+    admin_history.mount(app, registry, operator, current_operator)
+    costs.mount(app, registry, operator, identify, gallery_for, original, webhook_domain)
+    customers.mount(app, registry, operator, identify, gallery_for, original)
+    access_hold.mount(app, registry, operator, identify)
     reader = require("owner", "tv")
     store_review.mount(app, registry)
 
@@ -373,7 +396,7 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(403)
         return home
 
-    inquiries.mount(app, registry, operator)
+    inquiries.mount(app, registry, operator, current_operator)
     operations.mount(app, operator, registry, gallery_for, root, original)
     plans.mount(app, registry, gallery_for, household, operator, original, identify)
 
@@ -419,28 +442,34 @@ def build(original=None, storage=None, password=None):
             return {"role": role, **dict(row), **extra, "senders": [dict(r) for r in senders]}
 
     @app.post("/inventory/check")
-    def check_inventory(_=operator):
+    def check_inventory(request: Request, _=operator):
         candidates = inventory.discover(webhook_domain)
         with registry() as db:
+            current_operator(db, request)
             return {"eligible":len(candidates),"available":len(inventory.available(db,reserved,candidates))}
 
     @app.put("/inventory")
-    def reserve(body: Spare, _=operator):
+    def reserve(body: Spare, request: Request, _=operator):
         number = body.number
         if not re.fullmatch(PHONE,number):
             raise HTTPException(400,"Use a US number with +1.")
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
             if not inventory.available(db,reserved,[number]):
                 raise HTTPException(409,"This number is already assigned.")
-            db.execute("INSERT OR IGNORE INTO spare_numbers VALUES(?)",(number,))
+            if db.execute("INSERT OR IGNORE INTO spare_numbers VALUES(?)",(number,)).rowcount:
+                admin_history.record(db, None, "Spare number added")
         return {"ok":True}
 
     @app.delete("/inventory")
-    def unreserve(body: Spare, _=operator):
+    def unreserve(body: Spare, request: Request, _=operator):
         number = body.number
         with registry() as db:
-            db.execute("DELETE FROM spare_numbers WHERE number=?",(number,))
+            db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
+            if db.execute("DELETE FROM spare_numbers WHERE number=?",(number,)).rowcount:
+                admin_history.record(db, None, "Spare number removed")
         return {"ok":True}
 
     def verified_numbers(body):
@@ -451,20 +480,23 @@ def build(original=None, storage=None, password=None):
         return None
 
     @app.post("/homes/{home}/invite")
-    def reinvite(home: str, body: invites.Invitation, _=operator):
+    def reinvite(home: str, body: invites.Invitation, request: Request, _=operator):
         verified = verified_numbers(body)
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()
             if not row:
                 raise HTTPException(404)
+            current_operator(db, request)
+            access_hold.enforce(db, home)
             with closing(gallery_for(home).connect()) as files:
                 personal = not business.enabled(files)
             result = invites.prepare(db,home,row[0],body,base,reserved,digest,verified,personal)
+            admin_history.record(db, home, "Invitation prepared")
         return invites.deliver(registry,result,body,digest)
 
     @app.post("/homes")
-    def enroll(contact: Enrollment, _=operator):
+    def enroll(contact: Enrollment, request: Request, _=operator):
         if not contact.name.strip():
             raise HTTPException(400,"Enter a household name")
         verified = verified_numbers(contact.invite)
@@ -481,6 +513,7 @@ def build(original=None, storage=None, password=None):
         # on a slow volume. Ordinary reads remain available during setup.
         with enrollments, registry() as db:
             db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
             if db.execute("SELECT count(*) FROM homes").fetchone()[0] >= MAX_HOMES - int(bool(original)):
                 raise HTTPException(409, "All five households are enrolled")
             number = contact.number
@@ -506,31 +539,44 @@ def build(original=None, storage=None, password=None):
                 plans.enroll(db, home, contact.mode, original)
             except sqlite3.Error:
                 raise HTTPException(503, "Could not prepare the plan. Check storage before trying again.") from None
+            admin_history.record(db, home, "Household enrolled", contact.mode.title())
             provision(db,home,contact.mode)
         if contact.invite:
             return invites.deliver(registry,result,contact.invite,digest)
         return {"code": token,"number":number}
 
     @app.post("/homes/{home}/reset")
-    def reset(home: str, _=operator):
+    def reset(home: str, request: Request, _=operator):
         token = secrets.token_urlsafe(32)
         with registry() as db:
-            if not db.execute("UPDATE homes SET owner=?, tv=NULL WHERE id=?", (digest(token), home)).rowcount:
+            db.execute("BEGIN IMMEDIATE")
+            current_operator(db, request)
+            row = db.execute("SELECT tv FROM homes WHERE id=?", (home,)).fetchone()
+            if not row:
                 raise HTTPException(404)
+            access_hold.enforce(db, home)
+            # Older clients could reset an owner and silently drop every TV.
+            # Serialize against pairing and reject before touching any credential.
+            if row["tv"] is not None or db.execute("SELECT 1 FROM devices WHERE home=?", (home,)).fetchone():
+                raise HTTPException(409, "A TV is linked. Use owner recovery to keep every screen connected.")
+            db.execute("UPDATE homes SET owner=? WHERE id=?", (digest(token), home))
             db.execute("DELETE FROM invitations WHERE home=?", (home,))
             accounts.forget(db,home)
-            pairing.disconnect(db, home)
+            pairing.cancel_pending(db, home)
+            admin_history.record(db, home, "Unlinked owner code reset")
             staff.revoke_all(gallery_for(home))
         return {"code": token}
 
     if original:
         @app.post("/family-code")
-        def family_code(_=operator):
+        def family_code(request: Request, _=operator):
             token = secrets.token_urlsafe(32)
             with registry() as db:
                 db.execute("BEGIN IMMEDIATE")
+                current_operator(db, request)
                 accounts.forget(db,"original")
                 db.execute("INSERT OR REPLACE INTO original_owner VALUES(1,?)", (digest(token),))
+                admin_history.record(db, "original", "Family owner code issued")
             return {"code": token}
 
     # The original webhook reads the same family mapping. Keep its updates in
@@ -542,6 +588,7 @@ def build(original=None, storage=None, password=None):
             raise HTTPException(400, "Enter a name")
         with sender_lock, registry() as db:
             db.execute("BEGIN IMMEDIATE")
+            check_household(db, request, home)
             with closing(gallery_for(home).connect()) as files:
                 check_view(files, request)
                 if (previous is not None or only_new) and business.enabled(files):
@@ -745,13 +792,15 @@ def build(original=None, storage=None, password=None):
         return {"ok": True}
 
     @app.delete("/roku")
-    def revoke(home=owner):
+    def revoke(request: Request, home=owner):
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            check_household(db, request, home)
             db.execute("UPDATE homes SET tv=NULL WHERE id=?", (home,))
         return {"ok": True}
 
     @app.post("/roku")
-    def package(home=owner):
+    def package(request: Request, home=owner):
         if home == "original":
             raise HTTPException(403)
         if not base:
@@ -759,6 +808,7 @@ def build(original=None, storage=None, password=None):
         token = secrets.token_urlsafe(36)
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
+            check_household(db, request, home)
             number = db.execute("SELECT number FROM homes WHERE id=?", (home,)).fetchone()[0]
             body = slides.package(dict(number=number, url=base, token=token))
             displays.initialize(gallery_for(home),displays.package_id(digest(token)))

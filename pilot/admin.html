@@ -1,0 +1,97 @@
+<div id="admDesk" data-view="Overview" hidden>
+  <nav id="admNav" aria-label="Administrator sections">
+    <button type="button" id="admOverviewTab" aria-controls="admOverview" aria-pressed="true">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview
+    </button>
+    <button type="button" id="admCustomersTab" aria-controls="admCustomers" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5v1"/></svg>Customers
+    </button>
+    <button type="button" id="admCostsTab" aria-controls="admCosts" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3.5-2-3.5 2-3.5-2L5 21V4a1 1 0 0 1 1-1ZM9 8h6m-6 5h4"/></svg>Costs
+    </button>
+    <button type="button" id="admActivityTab" aria-controls="admActivity" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>Activity
+    </button>
+    <button type="button" id="admEnrollTab" aria-controls="people inventory" aria-pressed="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8m-7-10h6m-3-3v6"/></svg>Setup
+    </button>
+  </nav>
+  <section id="admOverview" aria-label="Service overview">
+    <div class="admGrid">
+      <section class="panel admCard">
+        <div class="admHead"><h2>Households</h2><button type="button" id="admBrowse" class="plain">View customers ↗</button></div>
+        <div id="admAdoption">Reading households…</div>
+      </section>
+      <section class="panel admCard admMoney">
+        <div class="admHead"><h2>Monthly costs</h2><button type="button" id="admLedger" class="plain">View costs ↗</button></div>
+        <div id="admSpend">Reading costs…</div>
+        <div class="admFoot"><span class="admChip">Billing is off</span><span>0 paid · $0 subscription revenue</span></div>
+      </section>
+    </div>
+    <div id="adminStats"></div>
+    <div class="admGrid">
+      <section class="panel admCard">
+        <div class="admHead"><h2>Needs attention</h2><button type="button" class="plain" id="admRefresh">Refresh</button></div>
+        <div id="admAlerts" aria-live="polite"></div>
+      </section>
+      <section class="panel admCard">
+        <div class="admHead"><h2>Service status</h2><button type="button" class="plain" id="admCheck">Details ↗</button></div>
+        <div id="admService"></div>
+        <div class="admFoot"><button type="button" class="plain" id="admInbox">Open inbox</button><button type="button" class="plain" id="admPlans">Manage plans</button><button type="button" class="plain" id="admNumbers">Spare numbers</button></div>
+      </section>
+    </div>
+  </section>
+  <details id="admSession" class="panel admCard">
+    <summary>Administrator security <span id="admSessionSummary"></span></summary>
+    <p id="admExpires" role="status"></p>
+    <p class="hint">On a shared computer, shorten this session to 15 minutes from now. All tabs using this login in this browser will sign out together. Other browsers and TVs stay connected.</p>
+    <div class="admActions">
+      <button type="button" id="admShorten" class="outline">Limit to 15 minutes</button>
+      <button type="button" id="admSettings" class="plain">Review account settings</button>
+    </div>
+  </details>
+  <section id="admCustomers" aria-label="Customer management" hidden>
+    <section id="admDirectory" class="panel admCard">
+      <div class="admHead"><h2>Customers</h2><button type="button" class="plain" id="admReload">Refresh customers</button></div>
+      <div class="admFilters">
+        <label>Search households<input type="search" id="admFind" autocomplete="off" maxlength="254" placeholder="Name, email, number or ID"></label>
+        <label>Filter by<select id="admStatus">
+          <option value="all">All customers</option>
+          <option value="personal">Personal mode</option><option value="business">Business mode</option>
+          <option value="registered">Registered owners</option><option value="waiting">Waiting for setup</option>
+          <option value="held">Sign-in on hold</option><option value="paused">Paused screens</option>
+          <option value="unavailable">Unavailable gallery</option><option value="legacy">Grandfathered</option>
+          <option value="plan-free">Free plan</option><option value="plan-family_plus">Family Plus plan</option>
+          <option value="plan-business">Business plan</option>
+        </select></label>
+      </div>
+      <p id="admMatches" role="status"></p>
+      <div id="admList"></div>
+    </section>
+    <div id="admRecord" hidden>
+      <div class="admHead">
+        <button type="button" class="plain" id="admReturn">← All customers</button>
+        <button type="button" class="plain" id="admReloadOne">Refresh customer</button>
+      </div>
+      <p id="admFeedback" role="status" tabindex="-1"></p>
+      <div id="admDetail"></div>
+    </div>
+  </section>
+  <section id="admCosts" aria-labelledby="costTitle" hidden>{{costs}}</section>
+  <section id="admActivity" aria-labelledby="admLogTitle" hidden>
+    <div class="panel admCard">
+      <div class="admHead"><h2 id="admLogTitle">Administrator activity</h2><button type="button" id="admLogReload" class="plain">Refresh activity</button></div>
+      <p>Actions recorded since Framelee 4.1. Times use this browser’s time zone. Private notes stay in the customer record.</p>
+      <label>Household<select id="admScope"></select></label>
+      <div id="admHistory"></div>
+      <p id="admLogStatus" role="status"></p>
+      <button type="button" id="admMore" class="outline" hidden>Show earlier activity</button>
+    </div>
+  </section>
+  <dialog id="admConfirm" aria-labelledby="admPrompt" aria-describedby="admTarget admImpact">
+    <h2 id="admPrompt"></h2>
+    <strong id="admTarget"></strong>
+    <p id="admImpact"></p>
+    <div class="admActions"><button type="button" id="admCancel" class="outline" autofocus>Cancel</button><button type="button" id="admApply"></button></div>
+  </dialog>
+</div>

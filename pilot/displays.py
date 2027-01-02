@@ -1,4 +1,4 @@
-"""Owner-controlled screen policy shared by the original and paired TV routes."""
+"""Screen policy shared by owners, paired TVs and the original Roku."""
 import hashlib
 import json
 import secrets
@@ -58,6 +58,9 @@ def setup(db):
             id TEXT PRIMARY KEY, seen INTEGER NOT NULL, platform TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS screen_pause(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), blanked INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS screen_admin_pause(
+            id TEXT PRIMARY KEY, paused INTEGER NOT NULL CHECK(paused IN (0,1)),
+            revision TEXT NOT NULL);
     """)
 
 
@@ -69,14 +72,25 @@ def paused(db):
     return db.execute("SELECT 1 FROM screen_pause WHERE blanked=1").fetchone() is not None
 
 
-def details(db, screen):
+def owner_profile(db, screen):
     row = db.execute("SELECT revision,profile FROM screen_settings WHERE id=?", (screen,)).fetchone()
     if row:
         return dict(json.loads(row[1]), revision=row[0])
     return dict(revision="", blanked=False, audience="follow", quiet=None, style=None, selection=None)
 
 
+def details(db, screen):
+    # Include support pauses for playback, preview, owner status and Family TV
+    # prompts. Owner writes always start from owner_profile, never this overlay.
+    profile = owner_profile(db, screen)
+    if screen and db.execute("SELECT 1 FROM screen_admin_pause WHERE id=? AND paused=1", (screen,)).fetchone():
+        profile["admin_paused"] = True
+    return profile
+
+
 def reason(profile, public):
+    if profile.get("admin_paused"):
+        return "Paused by administrator"
     if profile["blanked"]:
         return "Paused"
     if profile["audience"] not in ("follow", "business" if public else "personal"):
@@ -100,7 +114,7 @@ def policy(db, screen):
 
 
 def style(db, screen, inherited=None):
-    profile = details(db, screen)
+    profile = owner_profile(db, screen)
     pref = profile["style"]
     if pref:
         keys = ("layout", "frame", "surround", "caption", "duration")
@@ -144,23 +158,24 @@ def initialize(gallery, screen, approval=None):
     """A new pairing on a business frame must never switch to family photos."""
     with closing(gallery.connect()) as db, db:
         if approval=="business" or business.enabled(db):
-            profile = details(db, screen)
+            profile = owner_profile(db, screen)
             if not profile.pop("revision"):
                 profile["audience"] = "business"
                 db.execute("INSERT OR IGNORE INTO screen_settings VALUES (?,?,?)",
                            (screen,secrets.token_hex(12),json.dumps(profile)))
 
 
-def mount(app, household, registry, gallery_for, slides):
-    def linked(db, home):
-        screens = pairing.devices(db,home)
-        package = db.execute("SELECT tv FROM homes WHERE id=? AND tv IS NOT NULL", (home,)).fetchone()
-        if home=="original" or package:
-            screens.insert(0,dict(id="legacy" if home=="original" else package_id(package[0]),
-                                  name="Original Roku" if home=="original" else "Older Roku package",
-                                  linked=None,legacy=True))
-        return screens
+def linked(db, home):
+    screens = pairing.devices(db,home)
+    package = db.execute("SELECT tv FROM homes WHERE id=? AND tv IS NOT NULL", (home,)).fetchone()
+    if home=="original" or package:
+        screens.insert(0,dict(id="legacy" if home=="original" else package_id(package[0]),
+                              name="Original Roku" if home=="original" else "Older Roku package",
+                              linked=None,legacy=True))
+    return screens
 
+
+def mount(app, household, registry, gallery_for, slides, check_household):
     def check_screen(db, home, screen):
         if not any(row["id"] == screen for row in linked(db,home)):
             raise HTTPException(404, "That TV is no longer connected.")
@@ -193,25 +208,29 @@ def mount(app, household, registry, gallery_for, slides):
                         default=None if public else library.default_selection(db), business=public)
 
     @app.put("/displays")
-    def pause(body: Control, home=household):
-        with closing(gallery_for(home).connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            check_context(db,home,body)
-            db.execute("INSERT OR REPLACE INTO screen_pause VALUES(1,?)", (body.blanked,))
+    def pause(body: Control, request: Request, home=household):
+        with registry() as users:
+            users.execute("BEGIN IMMEDIATE")
+            check_household(users, request, home)
+            with closing(gallery_for(home).connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                check_context(db,home,body)
+                db.execute("INSERT OR REPLACE INTO screen_pause VALUES(1,?)", (body.blanked,))
         return dict(blanked=body.blanked)
 
     @app.put("/displays/{screen}")
-    def change(screen: str, body: Profile, home=household):
+    def change(screen: str, body: Profile, request: Request, home=household):
         name = " ".join(body.name.split())
         if not name:
             raise HTTPException(400, "Name this TV.")
         with registry() as users:
             users.execute("BEGIN IMMEDIATE")
+            check_household(users, request, home)
             check_screen(users,home,screen)
             with closing(gallery_for(home).connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 check_context(db,home,body)
-                previous = details(db,screen)
+                previous = owner_profile(db,screen)
                 if previous["revision"] != body.revision:
                     raise HTTPException(409, "These settings changed. Reopen them and try again.")
                 if body.selection not in (None,previous["selection"]) and not any(

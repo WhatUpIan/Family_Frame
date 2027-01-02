@@ -151,13 +151,17 @@ class ReleaseCheck(unittest.TestCase):
         with patch.object(inventory,"discover",return_value=[self.f.number,self.f.other]) as discover:
             report = check.service(self.c,self.root,2)
             discover.assert_not_called()
-            self.assertEqual(report["edition"], "4.0")
+            self.assertEqual(report["edition"], "4.1")
             self.assertEqual((report["plans"], report["grandfathered"]), (2, 1))
             self.assertIs(report["billing_enabled"], False)
             self.assertNotIn(self.f.other, str(report))
             self.assertEqual(report["archive_verified"],100)
             self.assertEqual(report["tv_images"],100)
             self.assertEqual(report["rendered"],1)
+            self.assertEqual(report["admin_customers"],2)
+            self.assertEqual(report["owner_holds"],0)
+            self.assertEqual(report["admin_pauses"],0)
+            self.assertEqual(report["cost_months"],2)
             with closing(self.f.g.connect()) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM screen_seen").fetchone()[0],0)
             info = check.service(self.c,self.root,2,verify_messaging=True)
@@ -185,6 +189,21 @@ class ReleaseCheck(unittest.TestCase):
         result["homes"][0]["grandfathered"] = False
         with self.assertRaises(check.Mismatch):
             check.check_plans(result, homes)
+
+    def test_cost_connectivity_is_read_only_and_reports_only_status(self):
+        from pilot import costs
+        rows = self.c.get("/manage/account", headers=self.f.admin).json()["homes"]
+        current, previous = ("2027-01", "2026-12")
+        sample = {(current,"balance"):costs.Snapshot(status="ok", amount=42.73),
+                  (current,"inventory"):costs.Snapshot(status="ok", assigned=2, eligible=4, spares=2),
+                  (current,"messaging"):costs.Snapshot(status="denied"),
+                  (previous,"messaging"):costs.Snapshot(status="ok", amount=.377, records=50)}
+        with patch.object(costs, "check_provider", return_value=sample), \
+                patch.object(costs, "now", return_value=1798848000):
+            status = check.cost_status(rows)
+        self.assertEqual(status, {"balance":"ok", "inventory":"ok",
+                                  "messaging_current":"denied", "messaging_previous":"ok"})
+        check.compare(self.root, self.label)
 
     def test_first_plan_upgrade_must_protect_every_preexisting_household(self):
         label = self.label + "-before-plans"

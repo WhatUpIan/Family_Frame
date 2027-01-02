@@ -111,7 +111,11 @@ class Pilot(unittest.TestCase):
         self.assertEqual(self.c.get("/feed",headers=tv).status_code,401)
         tv = self.tv(owner)
         h, = self.c.get("/account",headers=self.admin).json()["homes"]
-        new = auth(self.c.post("/homes/"+h["id"]+"/reset", headers=self.admin).json()["code"])
+        reset = "/homes/"+h["id"]+"/reset"
+        self.assertEqual(self.c.post(reset, headers=self.admin).status_code,409)
+        self.assertEqual(self.c.get("/feed",headers=tv).status_code,200)
+        self.c.delete("/roku",headers=owner).raise_for_status()
+        new = auth(self.c.post(reset, headers=self.admin).json()["code"])
         for token in (owner,tv):
             self.assertEqual(self.c.get("/feed",headers=token).status_code,401)
         with TestClient(build()) as restarted:

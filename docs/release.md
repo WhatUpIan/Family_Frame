@@ -36,7 +36,17 @@ python release_check.py before-release-YYYYMMDD-HHMMSS --service
 
 The files are backed up one database at a time. A real check-in, login, support request, approval or incoming photo can change records between readings. Investigate differences privately before deciding whether to stop or roll back. Preserve later arrivals. Do not overwrite live data or rotate credentials as a diagnostic step. A completed marker alone does not verify the contents.
 
-## Family TV sharing rollout from 4.0
+## Framelee 4.1 from the family sharing release
+
+1. Run `python -B qa/rehearse_admin.py` against the previous production revision `1061c4692041a47984c24739bc37db4d8070a089`. Also run the earlier two upgrade rehearsals and `python -B qa/admin_smoke.py --chrome` as described in [QA](../qa/README.md).
+2. Before deploying, create a checked snapshot using a unique label and `--create --service --telnyx`. Require a successful comparison and verify capacity. Stop on any unexplained difference.
+3. After deploying, run `python release_check.py before-release-YYYYMMDD-HHMMSS --service --telnyx --costs` with the same label. This checks customer coverage, plan protection, active restrictions and both cost months. The optional provider checks make read-only requests and report aggregate status. They leave the dashboard’s saved provider values untouched.
+4. Expect five additional registry tables (`admin_history`, `cost_months`, `cost_provider`, `customer_notes`, `owner_holds`) and one `screen_admin_pause` table per household including the original. With two households this adds seven tables. Require the previous data and original TV credential to match, no newly applied customer restrictions, edition `4.1` and billing disabled. Follow the narrow check-in exception above only if needed.
+5. Verify both public domains, the www redirect, the canonical Roku setup URL and the current dashboard assets. Confirm signed-out requests cannot read customer records, history or costs. Avoid changing live customers to test controls.
+
+For rollback, leave all tables and new arrivals on the current volume. Earlier code ignores holds and administrator TV pauses. Check any active restrictions before a code rollback. Never restore a pre-release snapshot over a volume that may contain newer photos, accounts or pairings.
+
+## Family TV sharing rollout from 4.0 (historical)
 
 1. Run both [migration rehearsals and browser suites](../qa/README.md) on the candidate. Check the private Roku and Fire TV players, the original 1.0.1 Amazon preview and the updated preview on synthetic data. Verify cached images, a two-photo composition, an owner-authorized TV agreement and withdrawal with independent review. Keep the server commit separate from private packages and signing material.
 2. Before publishing, check free volume space and run `python release_check.py before-family-YYYYMMDD-HHMMSS --create --service --telnyx` inside the existing production service. Substitute a fresh timestamp. Save the aggregate receipt and deployed commit privately. Proceed only after the snapshot matches exactly.

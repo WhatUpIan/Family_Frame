@@ -8,9 +8,9 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 if __package__:
-    from . import business
+    from . import admin_history, business
 else:
-    import business
+    import admin_history, business
 
 
 LOG = logging.getLogger("uvicorn.error")
@@ -199,4 +199,6 @@ def mount(app, registry, gallery_for, household, operator, original, identify):
                            (body.plan, revision, home))
                 db.execute("""INSERT INTO plan_changes(home,revision,previous,plan,changed)
                            VALUES(?,?,?,?,?)""", (home, revision, current["plan"], body.plan, int(time.time())))
+                admin_history.record(db, home, "Plan changed",
+                                     f"{current['name']} to {CATALOG[body.plan]['name']} · billing off")
         return dict(plan=body.plan, revision=revision, billing_enabled=False)

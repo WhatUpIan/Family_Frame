@@ -15,6 +15,11 @@ from email.message import EmailMessage
 from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+if __package__:
+    from . import access_hold, admin_history
+else:
+    import access_hold, admin_history
+
 
 def setup(db):
     # No legacy address is considered verified on upgrade.
@@ -192,6 +197,22 @@ def mount(app, registry, identity, check, digest, issue, workers):
             return dict(email=email, expires=expires, other_sessions=others(db,subject),
                         mail=bool(_provider() and _address(email)), verified=bool(verified), pending=bool(pending))
 
+    @app.post("/security/admin/shorten")
+    def shorten(request: Request, subject=Depends(browser)):
+        # Opt in for this session only. Never extend the original expiry,
+        # change the account or affect another browser or a TV.
+        if subject != "admin":
+            raise HTTPException(403)
+        with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = active(db, request, subject)
+            expires = min(previous, int(time.time()) + 900)
+            if expires < previous:
+                db.execute("UPDATE sessions SET expires=? WHERE principal=? AND hashed=?",
+                           (expires,subject,digest(request.cookies["ff24"])))
+                admin_history.record(db, None, "Administrator session shortened")
+        return {"expires": expires}
+
     def verify(request, subject, password):
         with registry() as db:
             db.execute("BEGIN")
@@ -236,11 +257,14 @@ def mount(app, registry, identity, check, digest, issue, workers):
             if not db.execute("""SELECT 1 FROM accounts a JOIN homes h ON h.id=a.principal
                               WHERE h.id=? AND a.email=?""", (home,email)).fetchone():
                 raise HTTPException(400,"Confirm the frame and its existing sign-in email with the owner.")
+            if access_hold.status(db, home)["held"]:
+                raise HTTPException(409, "Restore owner access before creating a recovery code.")
             code = _reserve(db,digest,home,email,"assist",digest(request.cookies["ff24"]))
             if not code:
                 raise HTTPException(429,"Wait a minute between codes. Limit of three per account per day.")
             deadline = db.execute("SELECT expires FROM email_codes WHERE principal=? AND purpose='assist'",
                                   (home,)).fetchone()[0]
+            admin_history.record(db, home, "Owner recovery code issued")
         return {"code":code,"expires":min(expires,deadline)}
 
     @app.delete("/security/assist/{home}")
@@ -250,8 +274,10 @@ def mount(app, registry, identity, check, digest, issue, workers):
         with registry() as db:
             db.execute("BEGIN IMMEDIATE")
             active(db,request,subject)
-            db.execute("DELETE FROM email_codes WHERE principal=? AND purpose='assist' AND browser=?",
-                       (home,digest(request.cookies["ff24"])))
+            canceled = db.execute("DELETE FROM email_codes WHERE principal=? AND purpose='assist' AND browser=?",
+                                  (home,digest(request.cookies["ff24"])))
+            if canceled.rowcount:
+                admin_history.record(db, home, "Owner recovery code canceled")
         return {"ok":True}
 
     @app.post("/security/password", dependencies=[Depends(check)])
@@ -345,7 +371,7 @@ def mount(app, registry, identity, check, digest, issue, workers):
                 db.execute("BEGIN IMMEDIATE")
                 row = db.execute("""SELECT a.principal FROM accounts a JOIN verified_emails v
                     ON v.principal=a.principal AND v.email=a.email WHERE a.email=?""", (email,)).fetchone()
-                if not row:
+                if not row or access_hold.status(db, row[0])["held"]:
                     return
                 token = _reserve(db,digest,row[0],email,"reset")
             if token:

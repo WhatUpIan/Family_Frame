@@ -1,8 +1,10 @@
 # Framelee website and dashboard roadmap
 
-## Version 4.0 pilot
+## Version 4.1 pilot
 
 The invitation-only pilot now shows one plan across all screens of a household. Billing is off. New households still require a dedicated number and administrator approval. The pilot limit remains five frames including the original household.
+
+The [administrator dashboard](admin.md) now includes account search, reversible sign-in holds, individual TV pauses, private support notes and activity. Use the [cost tracker](costs.md) to compare monthly expenses with a budget before setting prices. Paid conversion, subscriptions and revenue collection remain future work.
 
 | Journey | Available in the pilot | What to learn |
 | --- | --- | --- |

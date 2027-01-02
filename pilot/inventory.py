@@ -10,6 +10,17 @@ def configured():
     return bool(os.getenv("TELNYX_API_KEY","").strip() and os.getenv("TELNYX_MESSAGING_PROFILE_ID","").strip())
 
 
+def eligible_number(item, profile):
+    """Use exactly the same two-way US MMS criteria for costs and enrollment."""
+    number = item.get("phone_number") or ""
+    mms = (item.get("features") or {}).get("mms") or {}
+    if (item.get("country_code") == "US" and re.fullmatch(r"\+1[2-9][0-9]{9}", number)
+            and item.get("messaging_profile_id", profile) == profile
+            and mms.get("domestic_two_way") is True):
+        return number
+    return None
+
+
 def discover(domain):
     if not configured():
         raise HTTPException(409,"Set TELNYX_API_KEY and TELNYX_MESSAGING_PROFILE_ID in Railway and deploy.")
@@ -37,11 +48,8 @@ def discover(domain):
             for page in range(1,26):
                 body = client.get(base+"/phone_numbers",params={"page[number]":page,"page[size]":20}).raise_for_status().json()
                 for item in body["data"]:
-                    number = item.get("phone_number") or ""
-                    mms = (item.get("features") or {}).get("mms") or {}
-                    if (item.get("country_code")=="US" and re.fullmatch(r"\+1[2-9][0-9]{9}",number)
-                            and item.get("messaging_profile_id",profile)==profile
-                            and mms.get("domestic_two_way") is True):
+                    number = eligible_number(item, profile)
+                    if number:
                         result.add(number)
                 if page >= int(body.get("meta",{}).get("total_pages",1)):
                     break

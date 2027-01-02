@@ -60,12 +60,16 @@ def style(db, home):
     return dict(revision=r["revision"], options=json.loads(r["prefs"])) if r else None
 
 
-def disconnect(db, home):
+def cancel_pending(db, home):
     # Verified privacy copies may predate family remote requests.
     if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='family_tv_requests'").fetchone():
         db.execute("DELETE FROM challenges WHERE secret IN (SELECT secret FROM family_tv_requests WHERE home=?)",
                    (home,))
     db.execute("DELETE FROM challenges WHERE home=?", (home,))
+
+
+def disconnect(db, home):
+    cancel_pending(db, home)
     db.execute("DELETE FROM devices WHERE home=?", (home,))
 
 
@@ -81,7 +85,8 @@ def authorize(users, key, home, mode):
     users.execute("INSERT INTO challenge_modes VALUES(?,?)", (key,mode))
 
 
-def mount(app, registry, household, portal_url, reserved, digest, slides, identify, family_id, gallery_for):
+def mount(app, registry, household, portal_url, reserved, digest, slides, identify, family_id, gallery_for,
+          check_household):
     if __package__:
         from . import displays, family_tv
     else:
@@ -245,16 +250,20 @@ def mount(app, registry, household, portal_url, reserved, digest, slides, identi
         return dict(pending=False, token=token, number=number)
 
     @app.delete("/devices/{device}")
-    def forget(device: str, home=household):
+    def forget(device: str, request: Request, home=household):
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            check_household(db, request, home)
             if not db.execute("DELETE FROM devices WHERE id=? AND home=?", (device,home)).rowcount:
                 raise HTTPException(404)
         return {"ok": True}
 
     @app.put("/style")
-    def change(body: Preferences, home=household):
+    def change(body: Preferences, request: Request, home=household):
         options = [body.layout, body.frame, body.surround, body.caption, body.duration]
         with registry() as db:
+            db.execute("BEGIN IMMEDIATE")
+            check_household(db, request, home)
             db.execute("INSERT OR REPLACE INTO styles VALUES(?,?,?)",
                        (home,secrets.token_hex(12),json.dumps(options)))
         return {"ok": True}

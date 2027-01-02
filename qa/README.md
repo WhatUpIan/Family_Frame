@@ -2,15 +2,17 @@
 
 ## Upgrade, rollback and restore
 
-Run both commands from the repository root with the app dependencies, Python assertions enabled and the two releases below available in local Git history.
+Run all three commands from the repository root with the app dependencies, Python assertions enabled and the three releases below available in local Git history.
 
 ```sh
 python -B qa/rehearse_plans.py
 python -B qa/rehearse_family.py
+python -B qa/rehearse_admin.py
 ```
 
 Each command extracts its baseline with `git archive` and opens the same synthetic volume with each service in a separate process. The checks use temporary directories, generated credentials and in-process HTTP requests. They accept no service URL. They compare every original record before exercising the upgrade, check the exact additional tables in each database, roll back the application code and verify an encrypted export restored to a fresh directory.
 
+- **Administrator dashboard** starts at the 4.0 family sharing release (`1061c4692041a47984c24739bc37db4d8070a089`). It verifies registry and gallery preservation across the five new registry tables and one TV pause table per gallery, empty initial holds and pauses, billing off, login and playback, rollback and restore.
 - **Plans** starts at 3.1 (`f01b1c40900ab40e78ba554acc8d860ae0a1a7a9`). It verifies complimentary plan coverage, overage protection, earlier logins, existing TV credentials, pending TV approval and queued MMS delivery. Expect two `PASS` lines.
 - **Family TV sharing** starts at 4.0 (`cea70ca7a3cc1c8b3292e119a57d2bd187d65452`). It checks the original TV credential, JPEG and device records byte for byte, earlier Amazon permissions, a sender opt-out, two preview clients and private playback. The old service edits and reverts a caption and restores removed photos. The upgraded and restored services must reject stale owner selections, member reviews and TV requests. Expect three `PASS` lines and exit status zero.
 
@@ -33,6 +35,7 @@ If Google Chrome is installed, run the test with a fresh headless Chrome profile
 ```sh
 python -B qa/web_smoke.py --chrome
 python -B qa/family_smoke.py --chrome
+python -B qa/admin_smoke.py --chrome
 ```
 
 To use Playwright's bundled Chromium, install the browser once, then run the test without a flag.
@@ -41,6 +44,7 @@ To use Playwright's bundled Chromium, install the browser once, then run the tes
 python -m playwright install chromium
 python -B qa/web_smoke.py
 python -B qa/family_smoke.py
+python -B qa/admin_smoke.py
 ```
 
 ## What the test checks

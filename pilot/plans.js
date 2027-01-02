@@ -58,6 +58,7 @@ function framePlans(){
     for(const home of homes){
       const p=plans.get(home.id);
       const row=node('article'), identity=node('div');
+      row.dataset.home=home.id;
       identity.append(node('h3',home.name),node('p',home.number));
       row.append(identity);
       if(!p || p.unavailable){
@@ -162,11 +163,20 @@ function framePlans(){
     clearDialog();
     $('planStatus').textContent=message;
     await load(message);
+    if(typeof desk!=='undefined')desk?.planChanged(home.id);
     if(account?.role==='admin')$('reloadPlans').focus({preventScroll:true});
   };
   $('refreshPlan').onclick=$('reloadPlans').onclick=()=>load();
   function check(){
     if(account?.role==='owner' && !$('refreshPlan').disabled)load();
   }
-  return {setup,reset,check};
+  function focusHome(id){
+    if(account?.role!=='admin')return;
+    const row=Array.from($('planRows').children).find(row=>row.dataset.home===id);
+    if(!row)return;
+    row.tabIndex=-1;
+    (row.querySelector('button')||row).focus();
+    row.scrollIntoView({block:'center'});
+  }
+  return {setup,reset,check,focusHome};
 }

@@ -59,7 +59,14 @@ function action(fn) {
     try { await fn(); } catch(e) { error(e); } finally { button.disabled = false; }
   };
 }
-async function api(path, method='GET', data, binary=false, sharing) {
+// End a stalled support request without retrying a write that may already have committed.
+async function adminRequest(path, method, data) {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try { return await api(path,method,data,false,undefined,controller.signal); }
+  finally { clearTimeout(timer); }
+}
+async function api(path, method='GET', data, binary=false, sharing, signal) {
   const file=data instanceof Blob;
   const headers={'X-Frame':'portal','Content-Type':file?'application/octet-stream':'application/json'};
   if(profile.context) headers['X-Frame-Context']=profile.context;
@@ -73,7 +80,7 @@ async function api(path, method='GET', data, binary=false, sharing) {
   const contribution = (method==='POST' && /^\/business\/(promotions|review\/[0-9a-f]{48})(\?|$)/.test(path))
     || (method==='PUT' && path==='/business/logo');
   if(frameMode==='business' && contribution && !$('storeChoices').hidden && $('storeShare').checked)headers['X-Framelee-Terms']=storeTerms;
-  const result = await fetch("."+path, {method,headers,body:file?data:JSON.stringify(data)});
+  const result = await fetch("."+path, {method,headers,signal,body:file?data:JSON.stringify(data)});
   if(!result.ok) {
     const detail = (await result.json().catch(()=>({}))).detail;
     if(profile.context && result.status===401)closePortal();
@@ -137,6 +144,7 @@ const displays=frameDisplays();
 const removed=removedPhotos();
 const senders=frameSenders();
 const plans=typeof framePlans==='function'?framePlans():null;
+const desk=typeof frameAdminDesk==='function' && $('admDesk')?frameAdminDesk():null;
 // The dashboard works as a home-screen shortcut without a service worker.
 // Photo and account responses must always go back through the signed-in app.
 let installPrompt=null;
@@ -174,6 +182,7 @@ $('installNow').onclick=async()=>{
 };
 let frameKey='', frameMode='', refreshRun=0, refreshing=false, galleryMark='', checking=false;
 function clearFrame(){
+  desk?.reset();
   plans?.reset();
   family.reset();
   resetStorePair();
@@ -237,6 +246,7 @@ $('frameSettings').onclick=()=>{
 };
 $('enrollJump').onclick=()=>{
   if(!admin || $('add').hidden)return;
+  desk?.enroll();
   $('add').scrollIntoView({block:'start'});
   ($('name').disabled?$('recipient'):$('name')).focus({preventScroll:true});
 };
@@ -361,6 +371,8 @@ async function renderPortal(run,keep){
   if(run!==refreshRun)return;
   const nextKey=[a.role,a.number,a.mode].join('/');
   if(nextKey!==frameKey){
+    desk?.reset();
+    access.discard();
     family.reset();
     plans?.reset();
     resetStorePair();
@@ -407,6 +419,7 @@ async function renderPortal(run,keep){
   security.setup(profile);
   $('adminPanels').hidden=!admin;
   $('enrollJump').hidden=!admin || a.homes.length>=a.limit;
+  desk?.setup(a);
   if(admin){inbox.setup(a);operations.setup(a);}
   else{operations.reset();inbox.reset();}
   if(run!==refreshRun)return;
@@ -467,6 +480,7 @@ async function renderPortal(run,keep){
   $('list').replaceChildren();
   for(const entry of admin?a.homes:business?[]:a.senders){
     const row=node('div',null,'row'), info=node('div');
+    if(admin)row.dataset.home=entry.id;
     info.append(node('b',entry.name),node('span',entry.number));
     if(admin && entry.status==='unavailable'){
       info.append(node('small','Gallery unavailable'),node('span','Check Service health, then choose Refresh status.'));
@@ -479,29 +493,34 @@ async function renderPortal(run,keep){
     if(entry.invitation){
       const meta=entry.invitation;
       info.append(node('span',meta.state+(meta.cell?' · '+meta.cell:''),'inviteState'));
-      if(meta.state!=='Active')info.append(button(meta.name?'Reissue invitation':'Prepare invitation',async()=>{
-        clearInvite();
-        pendingRequest=null;
-        $('requestEnrollment').hidden=true;
-        $('delivery').disabled=false;
-        pendingHome=entry;
-        $('enrollMode').hidden=true;
-        $('newMode').value=entry.mode;
-        studio.contactHint();
-        $('action').textContent='Invite '+entry.name;
-        $('name').value=entry.name;
-        $('name').disabled=true;
-        $('phoneRow').hidden=$('phone').disabled=$('assignment').hidden=true;
-        $('recipient').value=meta.name||'';
-        $('cell').value=meta.cell||'';
-        $('delivery').value=meta.name && !meta.cell?'link':'messages';
-        $('consent').checked=false;
-        $('add').hidden=$('cancelInvite').hidden=false;
-        $('full').hidden=$('note').hidden=true;
-        deliveryMode();
-        $('add').scrollIntoView({block:'start'});
-        $('recipient').focus();
-      }));
+      if(meta.state!=='Active'){
+        const prepare=button(meta.name?'Reissue invitation':'Prepare invitation',async()=>{
+          if(entry.held)throw new Error('Restore owner sign-in before preparing a new invitation.');
+          clearInvite();
+          pendingRequest=null;
+          $('requestEnrollment').hidden=true;
+          $('delivery').disabled=false;
+          pendingHome=entry;
+          $('enrollMode').hidden=true;
+          $('newMode').value=entry.mode;
+          studio.contactHint();
+          $('action').textContent='Invite '+entry.name;
+          $('name').value=entry.name;
+          $('name').disabled=true;
+          $('phoneRow').hidden=$('phone').disabled=$('assignment').hidden=true;
+          $('recipient').value=meta.name||'';
+          $('cell').value=meta.cell||'';
+          $('delivery').value=meta.name && !meta.cell?'link':'messages';
+          $('consent').checked=false;
+          $('add').hidden=$('cancelInvite').hidden=false;
+          $('full').hidden=$('note').hidden=true;
+          deliveryMode();
+          $('add').scrollIntoView({block:'start'});
+          $('recipient').focus();
+        });
+        prepare.dataset.invite=entry.id;
+        info.append(prepare);
+      }
     }
     row.append(info);
     if(entry.id==='original') row.append(button('Family code',async()=>{
@@ -694,6 +713,7 @@ $('copy').onclick=action(async()=>{
   setTimeout(()=>$('copy').textContent='Copy invitation',1500);
 });
 function prepareRequest(row){
+  desk?.enroll();
   clearInvite();
   $('add').reset();
   $('add').hidden=false;

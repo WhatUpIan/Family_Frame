@@ -1,0 +1,128 @@
+/* Shared dark dashboard, scoped to the administrator. Enrollment reuses the sender form. */
+#admDesk:not([hidden]):not([data-view="Enroll"]) ~ :is(#inventory,#people),
+#admDesk:not([hidden])[data-view="Enroll"] ~ :is(#adminPanels,#planAdmin) { display: none !important }
+#admDesk:not([hidden])[data-view="Enroll"] ~ #people { margin-bottom: var(--gap) }
+#admDesk { --adm-pad: clamp(1.1rem, 2vw, 1.65rem); font-variant-numeric: tabular-nums }
+#admDesk section, #admDesk article, #admDesk button, #admDesk label { min-width: 0; max-width: 100% }
+#admNav {
+  gap: .2rem clamp(.75rem, 2.6vw, 2.4rem); margin-bottom: var(--gap);
+  border-bottom: 1px solid var(--line);
+}
+#admNav button {
+  background: transparent; border-bottom: 3px solid transparent; padding: .8rem 0;
+  color: var(--fr-secondary); border-radius: 0; line-height: 1.4; gap: .42em;
+}
+#admNav button:hover, #admNav [aria-pressed="true"] { color: var(--fr-text) }
+#admNav [aria-pressed="true"] { border-color: var(--fr-action) }
+#admNav [aria-pressed="true"] .icon { color: var(--fr-link) }
+.admGrid, .admFilters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap) }
+.admGrid, #admScreens, #admActivity, #admCosts, #admCustomers { margin-bottom: var(--gap) }
+.admCard { padding: var(--adm-pad); border: 1px solid #fff8ee0a }
+.admHead, .admActions, .admFoot, .admLine {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0;
+}
+.admHead, .admLine { justify-content: space-between }
+.admHead { margin-bottom: .65rem; gap: 0 .65rem }
+#admDesk .plain { padding-inline: 0 }
+.admHead h2, .admCard h3 { font-size: clamp(1.25rem, 2vw, 1.55rem); margin: 0 }
+.admCard h3 { margin-bottom: .85rem }
+.admCard h4 { font: inherit; font-weight: 700; margin: 0 }
+.admValue { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .65rem; padding: .2rem 0 .7rem }
+.admValue strong { font-size: clamp(2.25rem, 4vw, 3.4rem); letter-spacing: -.055em; line-height: 1.13 }
+.admValue span, .admLine span, .admFoot, .admLogRow time { color: var(--fr-secondary); font-size: .95rem }
+.admLine { border-top: 1px solid var(--line); padding-block: .65rem; gap: .2rem 1rem }
+.admLine strong { margin-left: auto; text-align: right; font-size: .96rem }
+.admFoot { gap: .4rem 1rem; margin-top: .7rem }
+.admFoot .plain, .admActions .plain { text-align: left }
+.admFoot .plain { font-size: .9rem }
+.admActions { margin-top: .7rem }
+.admMoney { background: linear-gradient(110deg,#302621,#272421 78%); border-color: #ff805e30 }
+.admCapacity { display: flex; gap: .4rem; margin: .35rem 0 1.15rem }
+.admCapacity span { flex: 1; height: .44rem; border-radius: 1rem; background: #fff8ee20 }
+.admCapacity span.used { background: var(--fr-link) }
+.admValue progress {
+  flex-basis: 100%; height: .44rem; margin: .75rem 0 .45rem; min-width: 0; accent-color: var(--fr-link);
+  background: var(--quiet); border: 0; border-radius: 1rem; overflow: hidden;
+}
+.admValue progress::-webkit-progress-bar { background: var(--quiet) }
+.admValue progress::-webkit-progress-value { background: var(--fr-link) }
+.admValue progress::-moz-progress-bar { background: var(--fr-link) }
+.admChip {
+  display: inline-flex; align-items: center; background: var(--quiet); color: var(--fr-text);
+  border-radius: 2rem; padding: .38rem .72rem; font-weight: 650; font-size: .86rem; line-height: 1.25;
+}
+button.admChip { min-height: 2.45rem; border: 1px solid var(--line) }
+button.admChip:hover { border-color: var(--fr-link) }
+.admChip.warn, #admDesk .admWarn { color: var(--fr-error) }
+.admChip.warn { background: #ee51761a }
+.admGood, .admMoney .admChip { color: var(--fr-success) }
+.admMoney .admChip { background: #78deaf16 }
+#adminStats #metrics { gap: 1rem; grid-template-columns: repeat(4,minmax(0,1fr)) }
+#adminStats #metrics > div:not(:first-child) { padding-left: var(--gap); border-left: 1px solid var(--line) }
+#admAlerts .admActions { margin: 0; padding: .55rem 0; align-items: center; gap: .25rem 1rem }
+#admAlerts .admActions + .admActions, .admRow, .admLogRow, #admNotes article {
+  border-top: 1px solid var(--line);
+}
+#admAlerts .admActions span { flex: 1 1 13rem }
+.admFilters { grid-template-columns: minmax(0,2fr) minmax(13rem,1fr) }
+.admFilters label { margin: .5rem 0 }
+#admMatches { margin: .4rem 0 1rem }
+.admRow, .admLogRow {
+  display: grid; grid-template-columns: 1.2fr 1.1fr .85fr auto; align-items: center;
+  gap: .6rem 1rem; padding: 1.2rem 0;
+}
+.admRow h3, .admRow h4 { font-size: 1.15rem; margin-bottom: .25rem }
+.admRow p, .admLogRow p { font-size: .93rem }
+.admRow .admChip { margin-top: .35rem }
+.admScreen { grid-template-columns: 1fr 1.3fr auto }
+.admScreen > :last-child, .admRow > button { justify-self: start }
+#admFeedback { color: var(--fr-success); margin: .25rem 0 1.1rem }
+#admFeedback:empty { display: none }
+#admDetail .admHead { margin-bottom: 1.2rem }
+#admDetail .admHead h2 { font-size: clamp(1.6rem,3.5vw,2.3rem) }
+#admDetail details { margin-top: 1rem }
+#admDetail details summary { font-size: 1rem }
+#admDetail textarea {
+  display: block; margin-top: .5rem; width: 100%; resize: vertical; border-radius: .8rem;
+  padding: .75rem; border: 1px solid var(--fr-border); background: var(--fr-background);
+  font: inherit; font-size: 1rem; color: inherit;
+}
+#admNotes { margin-top: 1rem }
+#admNotes article { padding-block: .85rem }
+#admNotes p { white-space: pre-wrap; color: var(--fr-text) }
+#admActivity label { max-width: 26rem }
+#admSession { margin-bottom: var(--gap) }
+#admDesk:not([data-view="Overview"]) #admSession { display: none }
+#admSessionSummary { margin-left: .35rem; font-size: .9rem; color: var(--fr-secondary); font-weight: 500 }
+#admSession[open] #admSessionSummary { display: none }
+#admShorten:disabled { cursor: default }
+.admLogRow { grid-template-columns: minmax(0,1fr) minmax(0,1.05fr) auto; padding: .75rem 0 }
+.admLogRow button { text-align: left; justify-self: start }
+#admConfirm strong { display: block; margin-bottom: .75rem }
+#admConfirm .admActions { margin-top: 1.35rem }
+@media (max-width: 60rem) {
+  .admRow { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .admLogRow, .admScreen { grid-template-columns: 1fr 1fr }
+  .admLogRow time { grid-column: 1 / -1 }
+  #admDesk .admChip { font-size: .82rem }
+  .admFoot { gap: .4rem .55rem }
+}
+@media (max-width: 46rem) {
+  .admGrid, .admFilters { grid-template-columns: minmax(0,1fr) }
+  .admFilters { gap: .1rem }
+  #admNav { gap: .2rem; justify-content: space-between }
+  #admNav button { flex-direction: column; font-size: clamp(.77rem, 3.58vw, .95rem); padding-block: .56rem; gap: .25rem }
+  #admNav .icon { width: 1.25rem; height: 1.25rem }
+  #portal:has(#admDesk:not([hidden])) .heading { align-items: start }
+  #portal:has(#admDesk:not([hidden])) .controls { justify-content: start }
+  #portal:has(#admDesk:not([hidden])) #enrollJump { margin-left: 0 }
+  #adminStats #metrics { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #adminStats #metrics > div:nth-child(odd) { border-left: 0; padding-left: 0 }
+}
+@media (max-width: 35rem) {
+  .admRow, .admLogRow { grid-template-columns: minmax(0,1fr); gap: .65rem }
+  .admLogRow button { padding-block: .2rem }
+  .admHead { flex-wrap: wrap }
+  #admDetail .admActions { gap: .2rem .7rem }
+  #admDesk .outline, #admConfirm button { padding-inline: 1rem }
+}

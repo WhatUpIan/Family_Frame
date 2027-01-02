@@ -37,18 +37,21 @@ def run(commit=BASELINE, *, script=__file__):
         child(folder, "baseline", script=script)
 
 
-def compare_upgrade(root, label, *, plans=False):
+def compare_upgrade(root, label, *, plans=False, sharing=True):
     """Check every old row, then the exact new table names in each database."""
     import backup_tool
     import release_check
 
     match = release_check.compare(root, label)
-    registry = {"family_owner_epochs", "family_member_epochs", "family_config",
-                "family_pairs", "family_screens", "family_tv_requests"}
+    registry = {"admin_history", "customer_notes", "owner_holds", "cost_months", "cost_provider"}
+    gallery = {"screen_admin_pause"}
+    if sharing:
+        registry.update({"family_owner_epochs", "family_member_epochs", "family_config",
+                         "family_pairs", "family_screens", "family_tv_requests"})
+        gallery.update({"family_agreements", "family_decisions", "family_revisions", "family_optouts",
+                        "family_reviews", "family_review_items", "family_future", "family_jobs", "family_sources"})
     if plans:
         registry.update({"plan_migration", "household_plans", "plan_changes"})
-    gallery = {"family_agreements", "family_decisions", "family_revisions", "family_optouts",
-               "family_reviews", "family_review_items", "family_future", "family_jobs", "family_sources"}
     for name in backup_tool._inventory(root):
         if name == "tv-token":
             continue
@@ -174,7 +177,7 @@ def reopen(state, upgrade):
         match = compare_upgrade(root, LABEL, plans=True)
         health = release_check.service(c, root, 4)
         assert health["plans"] == health["grandfathered"] == 4 and not health["billing_enabled"]
-        print("4.0 verified upgrade", match, health, flush=True)
+        print("4.1 verified upgrade", match, health, flush=True)
         rows = c.get("/manage/plans", headers=admin).raise_for_status().json()["homes"]
         assert [r["plan"] for r in rows] == ["family_plus", "family_plus", "business", "family_plus"]
         assert [r["photos"] for r in rows] == [100, 2, 2, 0]

@@ -28,6 +28,7 @@ function frameInbox(){
     if(!dirty.size)load();
   }
   function counts(data){
+    if(typeof desk!=='undefined')desk?.onInbox(data);
     $('openRequests').textContent=data.open+' open'+(data.stored>=data.limit-20?' · Almost full':'');
     $('newRequests').textContent=data.new?'· '+data.new+' new':'';
   }
@@ -41,7 +42,10 @@ function frameInbox(){
       counts(data);
       if(marker && marker!==data.revision)$('inboxUpdate').hidden=false;
     }catch{
-      if(job===revision)$('openRequests').textContent='Refresh needed';
+      if(job===revision){
+        $('openRequests').textContent='Refresh needed';
+        if(typeof desk!=='undefined')desk?.onInbox(null);
+      }
     }finally{polling=false;}
   }
   setInterval(check,60000);
@@ -72,6 +76,7 @@ function frameInbox(){
       status.textContent=data.total?shown+' shown · '+data.stored+' of '+data.limit+' inbox spaces used.':'No requests here yet.';
     }catch(e){
       if(job===revision){
+        if(typeof desk!=='undefined')desk?.onInbox(null);
         $('openRequests').textContent='Refresh needed';
         status.textContent=e.message;
       }
@@ -169,5 +174,12 @@ function frameInbox(){
   reference.onkeydown=event=>{if(event.key==='Enter')$('inboxSearch').click();};
   previous.onclick=()=>reload(page-1);
   next.onclick=()=>reload(page+1);
-  return {setup,reset};
+  function find(code){
+    if(!account || !admin || !discardDrafts())return;
+    reference.value=code;
+    kind.value=state.value='all';
+    page=1;
+    load();
+  }
+  return {setup,reset,find};
 }

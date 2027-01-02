@@ -157,7 +157,49 @@ def check_plans(data, homes):
                 billing_enabled=False)
 
 
-def service(client, root, households, verify_messaging=False):
+def check_admin(get, homes, plans):
+    """Read only. Never refresh the provider, modify a customer or display private fields."""
+    rows = get("/manage/admin/customers").json()["homes"]
+    require(len(rows) == len(homes), "Dashboard and registry counts disagree.")
+    held = pauses = 0
+    for row, home, plan in zip(rows, homes, plans["homes"]):
+        require(row["id"] == home["id"] and row["available"] and row["paired"] == home["paired"]
+                and row["mode"] == home["mode"] and row["plan"] == plan["plan"]
+                and row["grandfathered"] == plan["grandfathered"],
+                "Customer details disagree with the household or plan.")
+        detail = get("/manage/admin/customers/" + quote(home["id"],safe="")).json()
+        require(detail["id"] == home["id"] and detail["available"] and detail["held"] == row["held"]
+                and len(detail["screens"]) == row["screen_count"]
+                and sum(s["can_pause"] for s in detail["screens"]) == row["paired"],
+                "Could not verify customer TV coverage.")
+        held += int(row["held"])
+        pauses += sum(s["admin_paused"] for s in detail["screens"])
+    costs = get("/manage/admin/costs").json()
+    require(costs.get("billing_enabled") is False and len(costs["months"]) == 2
+            and costs["summary"]["currency"] == "USD"
+            and costs["summary"]["month"] == costs["months"][0]["month"]
+            and all(len(month["usage"]["homes"]) == len(rows) for month in costs["months"]),
+            "Cost tracking coverage or billing requires review.")
+    require(isinstance(get("/manage/admin/history?limit=1").json()["events"], list),
+            "Could not read activity.")
+    return dict(admin_customers=len(rows), owner_holds=held, admin_pauses=pauses, cost_months=len(costs["months"]))
+
+
+def cost_status(homes):
+    """Exercise provider GETs without saving a snapshot, amounts or identifiers."""
+    import asyncio
+    from pilot import costs, links, operations
+
+    _, domain = links.addresses(os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip(), integrated=True)
+    stamp = costs.now()
+    (current, _), (previous, _) = operations.reporting_months(stamp)
+    results = asyncio.run(costs.check_provider(stamp, {h["number"] for h in homes}, domain))
+    return dict(balance=results[current, "balance"].status, inventory=results[current, "inventory"].status,
+                messaging_current=results[current, "messaging"].status,
+                messaging_previous=results[previous, "messaging"].status)
+
+
+def service(client, root, households, verify_messaging=False, verify_costs=False):
     """Only the local running app. Avoid feed requests, which count as real TV check-ins."""
     from pilot import business, slides
 
@@ -182,6 +224,7 @@ def service(client, root, households, verify_messaging=False):
     require(len(homes)==households and homes[0]["id"]=="original","Households unavailable.")
     plan_data = get("/manage/plans").json()
     plan_report = check_plans(plan_data, homes)
+    admin_report = check_admin(get, homes, plan_data)
     require(dict(get("/manage/plan").json(), home="original") == plan_data["homes"][0],
             "The original family plan does not match the administrator view.")
     operations = get("/manage/operations").json()
@@ -198,10 +241,12 @@ def service(client, root, households, verify_messaging=False):
         key = quote(screen[0]["id"],safe="")
         require(decode(get("/slide/"+key,tv))==slides.SIZE,"Unexpected TV render size.")
     report = dict(edition=business.EDITION, archive_verified=len(collection), tv_images=len(screen),
-                  rendered=int(bool(screen)), frames_available=len(homes), **plan_report)
+                  rendered=int(bool(screen)), frames_available=len(homes), **plan_report, **admin_report)
     if verify_messaging:
         result = get("/manage/inventory/check",method="POST").json()
         report.update(eligible=int(result["eligible"]),available=int(result["available"]))
+    if verify_costs:
+        report["cost_sources"] = cost_status(homes)
     return report
 
 
@@ -213,9 +258,12 @@ def main():
                         help="On recheck, count newer timestamps for identical existing screens")
     parser.add_argument("--service",action="store_true",help="Check the running local service and original TV images")
     parser.add_argument("--telnyx",action="store_true",help="Also verify configured messaging inventory (read only)")
+    parser.add_argument("--costs",action="store_true",help="Read Telnyx cost source statuses without saving data")
     args = parser.parse_args()
     if args.telnyx and not args.service:
         parser.error("--telnyx requires --service")
+    if args.costs and not args.service:
+        parser.error("--costs requires --service")
     if args.create and args.allow_checkins:
         parser.error("--create always requires an exact match")
     try:
@@ -226,7 +274,7 @@ def main():
             require(0<port<65536,"Unexpected service port.")
             with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False,
                               follow_redirects=False, timeout=25) as client:
-                result.update(service(client,root,result["households"],args.telnyx))
+                result.update(service(client,root,result["households"],args.telnyx,args.costs))
         print(json.dumps(result,sort_keys=True))
         return 0
     except (Mismatch,BackupError) as failure:

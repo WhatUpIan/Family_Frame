@@ -10,10 +10,7 @@
 #accessFrame { color: var(--fr-link); font-weight: 650 }
 #assistStatus { color: var(--fr-text) }
 #assistStatus:empty { display: none }
-#assistStatus.warning,#replaceAccess summary,#resetAccess { color: var(--fr-error) }
-#replaceAccess { border-top: 1px solid var(--line); margin-top: 1.4rem; padding-top: 1rem }
-#replaceAccess summary { font-size: 1rem }
-#resetAccess:disabled { cursor: default; opacity: .6 }
+#assistStatus.warning { color: var(--fr-error) }
 #browserSummary { background: var(--quiet); padding: 1rem; border-radius: 1rem; margin-block: 1.3rem .8rem }
 #sessionExpiry { margin-top: .25rem }
 #securityMenu > button {

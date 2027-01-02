@@ -11,9 +11,9 @@ from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 if __package__:
-    from . import security
+    from . import access_hold, security
 else:
-    import security
+    import access_hold, security
 
 
 class Login(BaseModel):
@@ -70,6 +70,7 @@ def session(db,request,digest):
                      (digest(request.cookies.get("ff24","")),time.time())).fetchone()
     if not row:
         raise HTTPException(401)
+    access_hold.enforce(db, row[0])
     return ("admin",None) if row[0]=="admin" else ("owner",row[0])
 
 
@@ -98,6 +99,9 @@ def mount(app, registry, identity, resolve, digest, prefix):
         db.execute("DELETE FROM sessions WHERE hashed=?", (hashed,))
 
     def issue(db, response, subject, remember, expires=None, request=None):
+        # Check under the same write lock as password changes, invitation
+        # redemption and session creation, including after slow password hashing.
+        access_hold.enforce(db, subject)
         raw = secrets.token_urlsafe(36)
         now = int(time.time())
         ttl = expires-now if expires is not None else (2592000 if remember else 43200)
@@ -171,6 +175,7 @@ def mount(app, registry, identity, resolve, digest, prefix):
                     if not row:
                         raise HTTPException(409,"Invitation expired or replaced. Ask your organizer for a fresh link.")
                     subject = row[0]
+                    access_hold.enforce(db, subject)
                     db.execute("UPDATE invitations SET hashed=NULL WHERE home=?", (subject,))
                 elif session(db,request,digest) != user:
                     raise HTTPException(401)

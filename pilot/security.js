@@ -220,7 +220,8 @@ function frameSecurity(){
 }
 
 function frameAccess(){
-  const panel=$('accessPanel'), field=$('resetName'), form=$('assistForm');
+  const panel=$('accessPanel'), form=$('assistForm');
+  $('replaceAccess')?.remove(); // A 4.0 document can still be open during the upgrade.
   let selected=null, generation=0, pending=false, expiry;
   function feedback(text='',failed=false){
     $('assistStatus').textContent=text;
@@ -228,41 +229,41 @@ function frameAccess(){
   }
   function lock(value){
     pending=value;
-    for(const id of ['issueAssist','withdrawAssist','closeAccess','ownerEmail','organizerPassword','ownerConfirmed','resetName','copyAssist']){
+    for(const id of ['issueAssist','withdrawAssist','closeAccess','ownerEmail','organizerPassword','ownerConfirmed','copyAssist']){
       $(id).disabled=value;
     }
-    $('resetAccess').disabled=value || field.value!==selected?.name;
   }
   function discard(){
     ++generation;
     clearTimeout(expiry);
     selected=null;
     form.reset();
-    $('resetOwner').reset();
-    $('replaceAccess').open=false;
     $('assistResult').hidden=true;
     $('assistCode').textContent=$('accessFrame').textContent=$('organizerEmail').value='';
+    $('assistDeadline').textContent=$('assistInfo').textContent='';
     feedback();
     lock(false);
     if(panel.open)panel.close();
   }
   function open(entry){
-    if(!admin || entry.id==='original')return;
+    if(!admin || profile.context!=='admin' || !entry.id || entry.id==='original' || entry.id==='admin')return;
     discard();
-    selected=entry;
+    selected=entry.id;
     $('accessFrame').textContent=entry.name+' · '+entry.number;
     $('organizerEmail').value=profile.email;
-    const member=entry.invitation?.state==='Active';
-    $('assistInfo').textContent=!member?'The owner hasn’t created an email login. Prepare a fresh private invitation from the frame list.':
+    const member=entry.registered ?? (entry.invitation?.state==='Active');
+    $('assistInfo').textContent=entry.held?'Owner access is on hold. Restore access before helping the owner sign in.':
+      !member?'The owner hasn’t created an email login. Prepare a fresh private invitation from the frame list.':
       !profile.email?'Create an administrator email login before helping owners with password recovery.':
       'A one-time code lets a verified owner choose a new password. Creating a code leaves their existing login, TVs and photos in place. No message is sent automatically.';
-    $('assistStart').hidden=$('replaceAccess').hidden=false;
-    $('assistRegister').hidden=!member || !!profile.email;
-    form.hidden=!member || !profile.email;
+    $('assistStart').hidden=false;
+    $('assistRegister').hidden=entry.held || !member || !!profile.email;
+    form.hidden=entry.held || !member || !profile.email;
     panel.showModal();
     panel.scrollTop=0;
   }
   panel.oncancel=event=>{event.preventDefault();if(!pending)discard();};
+  panel.onclose=()=>{if(!panel.open && selected)discard();};
   $('closeAccess').onclick=discard;
   $('assistRegister').onclick=()=>{
     discard();
@@ -278,16 +279,16 @@ function frameAccess(){
   }
   form.onsubmit=async event=>{
     event.preventDefault();
-    if(!selected || pending || !admin)return;
+    if(!selected || pending || !admin || form.hidden)return;
     const current=generation;
     lock(true);
     feedback('Confirming account…');
     try{
       const body={email:$('ownerEmail').value.trim(),current:$('organizerPassword').value};
-      const result=await api('/security/assist/'+selected.id,'POST',body);
-      if(current!==generation)return;
+      const result=await api('/security/assist/'+selected,'POST',body);
+      if(current!==generation || !panel.open || !admin || profile.context!=='admin')return;
       form.reset();
-      $('assistStart').hidden=$('replaceAccess').hidden=true;
+      $('assistStart').hidden=true;
       $('assistResult').hidden=false;
       $('assistCode').textContent=result.code;
       const until=new Date(result.expires*1000);
@@ -316,30 +317,12 @@ function frameAccess(){
     const current=generation;
     lock(true);
     try{
-      await api('/security/assist/'+selected.id,'DELETE');
+      await api('/security/assist/'+selected,'DELETE');
       if(current===generation){
         lock(false);
         done('Any unused code you created here for this owner is now canceled.');
       }
     }catch(e){if(current===generation){lock(false);feedback(e.message,true);}}
-  };
-  field.oninput=()=>lock(pending);
-  $('resetOwner').onsubmit=async event=>{
-    event.preventDefault();
-    if(!admin || !selected || pending || field.value!==selected.name)return;
-    if(!confirm('Remove the login and disconnect all TVs and reviewers for '+selected.name+'?'))return;
-    const current=generation;
-    lock(true);
-    try{
-      const result=await api('/homes/'+selected.id+'/reset','POST');
-      if(current!==generation)return;
-      discard();
-      invite(result);
-      await refresh();
-    }catch(e){
-      if(current===generation){lock(false);feedback(e.message,true);}
-      else if(!leaving)error(e);
-    }
   };
   return {open,discard};
 }
